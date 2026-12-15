@@ -1,0 +1,129 @@
+# =============================================================
+#  KUZEYBATI HABER — SİTE (Dokploy Compose)
+#
+#  Bot ve AI servisi AYRI compose dosyalarında. Bu servis
+#  sadece okur; ne feed'e ne R2'ye yazar.
+# =============================================================
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      # 30m: derleme değişkeni YOK (--build-arg verilmez); ayarlar panelden.
+    restart: unless-stopped
+    # ┌─ 30m: ORTAM DEĞİŞKENİ YOK ⚠️ ─────────────────────────────────┐
+    # │ Site ayarlarını (Supabase, CDN, R2, skor/eczane/piyasa         │
+    # │ anahtarları, olay anahtarı, site/panel adresi) yönetim         │
+    # │ panelinden alıyor. İlk açılışta sitenin adresi kurulum ekranı  │
+    # │ gösterir: panelde Ayarlar › Altyapı › "Bağlantı kodu oluştur", │
+    # │ kodu girin. Dokploy'un Environment sekmesi BOŞ kalır.           │
+    # │                                                                  │
+    # │ .env İSTEĞE BAĞLI ve yalnız GEÇİŞ için: eski kurulumda değerler │
+    # │ hâlâ duruyorsa site onlarla açılır, eski MAIL_API_KEY ile       │
+    # │ kendiliğinden bağlanır ve skor/eczane anahtarlarını panele      │
+    # │ taşır. Sonra değişkenler silinebilir. (Compose ≥ 2.24)          │
+    # └──────────────────────────────────────────────────────────────────┘
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+    volumes:
+      # bağlantı (site kimliği + sırrı) ve son sağlam ayar paketi
+      - veri:/app/veri
+    # ┌─ PORT YAYINLANMIYOR ⚠️ ─────────────────────────────────────┐
+    # │ `ports: 3000:3000` sunucunun 3000 portunu işgal ediyordu.  │
+    # │ Aynı VPS'te başka bir servis (bot, mail, eski sürüm) o     │
+    # │ portu tutuyorsa dağıtım "port is already allocated" ile     │
+    # │ düşüyor.                                                      │
+    # │                                                              │
+    # │ Dokploy önünde Traefik var: konteynere kendi ağı üzerinden │
+    # │ ulaşıyor, dış port gerekmiyor. Domains sekmesinde port     │
+    # │ 3000 yazmak yeterli.                                          │
+    # │                                                              │
+    # │ ⚠ `expose` DIŞARI AÇMIYOR.                                   │
+    # │ Yalnızca Docker ağı içinde görünür kılıyor; internetten    │
+    # │ doğrudan erişilemiyor.                                        │
+    # └──────────────────────────────────────────────────────────────┘
+    expose:
+      - "3000"
+
+    deploy:
+      resources:
+        limits:
+          # Bot 4 CPU / 5 GB alıyor. Site render ağırlıklı,
+          # 1.5 CPU rahat yeter; sunucuda diğer projelere yer kalsın.
+          # Sunucunun tamamı bu projeye ayrıldı
+          cpus: "4"
+          memory: 6G
+        reservations:
+          cpus: "0.5"
+          memory: 512M
+
+    healthcheck:
+      # ⚠ ANAHTARSIZ VE AYARSIZ UÇ SEÇİLDİ.
+      # `/api/markets` anahtar isterse 503 dönüyordu; 30m'de kurulum
+      # kipinde (henüz bağlanmamış site) her API ucu 503 döner. Sağlık
+      # ucu her kipte 200: konteyner kurulum ekranındayken yeniden
+      # başlatılmaz.
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/saglik"]
+      interval: 30s
+      timeout: 8s
+      start_period: 45s
+      retries: 3
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+    security_opt:
+      - no-new-privileges:true
+    # 32 (G-11): site "node" kullanıcısıyla çalışıyor ve 3000'i dinliyor — hiçbir çekirdek yetkisi gerekmiyor
+    cap_drop:
+      - ALL
+
+    # ┌─ TRAEFIK AĞI ⚠️ ────────────────────────────────────────────┐
+    # │ Dokploy'un ters vekili `dokploy-network` üzerinden         │
+    # │ konteynere ulaşıyor. Bu ağa katılmayan servis, Domains    │
+    # │ sekmesinde alan adı tanımlansa bile 502 döndürüyor.       │
+    # └──────────────────────────────────────────────────────────────┘
+    networks:
+      - dokploy-network
+
+    # ┌─ TRAEFIK ETİKETİ ELLE EKLENMİYOR ⚠️ ────────────────────────┐
+    # │ Dokploy, Domains sekmesinden alan adı tanımlandığında      │
+    # │ etiketleri KENDİSİ ekliyor (`web-xxxxx-web` gibi).          │
+    # │                                                              │
+    # │ Elle etiket eklemek aynı alan adı için İKİNCİ bir rota     │
+    # │ kuruyordu. Traefik eşit öncelikli iki rota görünce hangi   │
+    # │ servise gideceğini çözemiyor ve "404 page not found"       │
+    # │ döndürüyor.                                                   │
+    # │                                                              │
+    # │ Alan adı yönetimi tek yerden: Dokploy → Domains.           │
+    # └──────────────────────────────────────────────────────────────┘
+    #
+    # ┌─ AMA `traefik.enable` ŞART ⚠️ ──────────────────────────────┐
+    # │ Traefik `exposedByDefault: false` ile çalışıyor: bu etiket │
+    # │ olmayan konteyneri HİÇ görmüyor. Dokploy rota etiketlerini │
+    # │ ekliyor ama bunu eklemiyor.                                 │
+    # │                                                              │
+    # │ Etiketsizken Traefik günlüğü boş kalıyor ve her istek      │
+    # │ "404 page not found" dönüyor — hata mesajı çıkmadığı için │
+    # │ sebebi görünmüyor.                                            │
+    # └──────────────────────────────────────────────────────────────┘
+    labels:
+      traefik.enable: "true"
+
+networks:
+  dokploy-network:
+    # ⚠ DOKPLOY BU AĞI KENDİSİ KURUYOR; yeniden oluşturulmamalı
+    external: true
+
+volumes:
+  # ⚠ YEDEKLEYİN: silinirse site kurulum ekranına döner (panelden yeni kod
+  #   alınıp yeniden bağlanır; içerik etkilenmez).
+  veri:

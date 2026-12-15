@@ -1,0 +1,239 @@
+import "server-only";
+import { hizmetYok, servisUlasilmaz } from "@/lib/tanilama";
+import { getSiteSettings } from "@/lib/settings";
+import { hizmetAyarOku, namazYontemAdi } from "@/lib/hizmet-ayar";
+import type { Dictionary } from "@/i18n/get-dictionary";
+
+/**
+ * HAVA DURUMU — Open-Meteo (anahtar gerekmez, ticari kullanım serbest)
+ * NAMAZ VAKTİ  — Aladhan (anahtar gerekmez), method 13 = Diyanet
+ *
+ * İkisi de şehir adıyla çalışır; haber sayfası haberin şehrini
+ * geçirir, böylece okunan haberin şehrinin havası gösterilir.
+ */
+
+export interface Weather {
+  city: string;
+  temp: number;
+  feels: number;
+  humidity: number;
+  code: number;
+  high: number;
+  low: number;
+  wind?: number;
+  daily: { date: string; high: number; low: number; code: number }[];
+  /** Önümüzdeki saatler — hava durumu sayfası kullanır */
+  hourly?: { time: string; temp: number; code: number }[];
+}
+
+interface GeoHit { latitude: number; longitude: number; name: string }
+
+async function geocode(city: string): Promise<GeoHit | null> {
+  try {
+    const url =
+      "https://geocoding-api.open-meteo.com/v1/search?" +
+      new URLSearchParams({ name: city, count: "1", country: "TR", language: "tr", format: "json" });
+    const res = await fetch(url, { signal: AbortSignal.timeout(4000), next: { revalidate: 60 * 60 * 24 * 30 } });
+    if (!res.ok) return null;
+    const json = (await res.json()) as { results?: GeoHit[] };
+    return json.results?.[0] ?? null;
+  } catch (e) {
+    servisUlasilmaz("Hava durumu (koordinat arama)",
+      "geocoding-api.open-meteo.com", e);
+    return null;
+  }
+}
+
+export async function getWeather(
+  city: string,
+  lat?: number | null,
+  lon?: number | null,
+): Promise<Weather | null> {
+  /* 36: tahmin günü ve saatlik tahmin panelden (Servisler › Hava durumu); yazılmamışsa 7 gün + saatlik */
+  const ayar = hizmetAyarOku((await getSiteSettings().catch(() => null))?.hizmet_ayar).weather;
+  let latitude = lat ?? null;
+  let longitude = lon ?? null;
+  let name = city;
+
+  // cities tablosunda koordinat varsa geocoding'e hiç gitmiyoruz.
+  if (latitude == null || longitude == null) {
+    const hit = await geocode(city);
+    if (!hit) {
+      /*
+       * ⚠ SESSİZCE null DÖNÜYORDU.
+       * Hava paneli kayboluyor ve sebebi hiçbir yerde
+       * görünmüyordu. İki ayrı sebep var ve çözümleri farklı:
+       * şehrin koordinatı yok ya da geocoding adresine
+       * çıkılamıyor.
+       */
+      hizmetYok("Hava durumu", `"${city}" için koordinat bulunamadı`,
+        "Panel → Şehirler'den enlem/boylam gir ya da sunucunun "
+        + "geocoding-api.open-meteo.com çıkışını aç");
+      return null;
+    }
+    latitude = hit.latitude;
+    longitude = hit.longitude;
+    name = hit.name;
+  }
+
+  try {
+    const url =
+      "https://api.open-meteo.com/v1/forecast?" +
+      new URLSearchParams({
+        latitude: String(latitude),
+        longitude: String(longitude),
+        current: "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m",
+        ...(ayar.saatlik ? { hourly: "temperature_2m,weather_code" } : {}),
+        daily: "temperature_2m_max,temperature_2m_min,weather_code",
+        timezone: "Europe/Istanbul",
+        forecast_days: String(ayar.gun + 1),
+      });
+    const res = await fetch(url, { signal: AbortSignal.timeout(4000), next: { revalidate: 1800 } });
+    if (!res.ok) {
+      hizmetYok("Hava durumu", `open-meteo HTTP ${res.status} döndü`);
+      return null;
+    }
+    const j = (await res.json()) as {
+      current: {
+        temperature_2m: number; apparent_temperature: number;
+        relative_humidity_2m: number; weather_code: number; wind_speed_10m?: number;
+      };
+      hourly?: { time: string[]; temperature_2m: number[]; weather_code: number[] };
+      daily: { time: string[]; temperature_2m_max: number[]; temperature_2m_min: number[]; weather_code: number[] };
+    };
+
+    // Saatlik: şu andan itibaren 24 saat
+    const now = Date.now();
+    const hourly = (j.hourly?.time ?? [])
+      .map((t, i) => ({
+        time: t,
+        temp: Math.round(j.hourly!.temperature_2m[i]),
+        code: j.hourly!.weather_code[i],
+      }))
+      .filter((x) => +new Date(x.time) >= now - 3600_000)
+      .slice(0, 24);
+
+    return {
+      city: name,
+      temp: Math.round(j.current.temperature_2m),
+      feels: Math.round(j.current.apparent_temperature),
+      humidity: Math.round(j.current.relative_humidity_2m),
+      code: j.current.weather_code,
+      wind: j.current.wind_speed_10m ? Math.round(j.current.wind_speed_10m) : undefined,
+      hourly,
+      high: Math.round(j.daily.temperature_2m_max[0]),
+      low: Math.round(j.daily.temperature_2m_min[0]),
+      daily: j.daily.time.slice(1, ayar.gun + 1).map((d, i) => ({
+        date: d,
+        high: Math.round(j.daily.temperature_2m_max[i + 1]),
+        low: Math.round(j.daily.temperature_2m_min[i + 1]),
+        code: j.daily.weather_code[i + 1],
+      })),
+    };
+  } catch (e) {
+    /*
+     * ⚠ `catch {}` HER ŞEYİ YUTUYORDU.
+     * Zaman aşımı, DNS hatası, çıkış engeli — hepsi aynı
+     * sessiz `null`du. Panel kayboluyor, sebep kayıp.
+     */
+    servisUlasilmaz("Hava durumu", "api.open-meteo.com", e);
+    return null;
+  }
+}
+
+/**
+ * WMO hava kodu → HugeIcons ikon adı.
+ *
+ * Emoji KULLANILMIYOR: emoji her işletim sisteminde farklı çizilir,
+ * tema rengini almaz ve boyutu kontrol edilemez. İkon adı
+ * `components/ui/Icon.tsx` içindeki HugeIcons kaydına işaret eder.
+ *
+ * ┌─ ETİKET ARTIK SÖZLÜKTEN ⚠️ ────────────────────────────────┐
+ * │ Bu işlev eskiden `{ icon, tr }` döndürüyordu ve `tr` alanı │
+ * │ ekranda GÖSTERİLİYORDU — yani Rusça ya da Arapça okuyan    │
+ * │ ziyaretçi "Gök gürültülü" görüyordu.                        │
+ * │                                                              │
+ * │ `tr` alanı KALDIRILDI; yerine `weatherText(code, dict)`     │
+ * │ geldi. Alanı bırakıp yanına yenisini eklemek daha az iz     │
+ * │ bırakırdı ama eski alanı okuyan yerler sessizce Türkçe      │
+ * │ göstermeye devam ederdi; kaldırmak onları derleme hatasına  │
+ * │ çeviriyor, yani hiçbiri gözden kaçmıyor.                     │
+ * │                                                              │
+ * │ Sözlük anahtarı doğrudan İKON ADI (`srv.wClear`). Ayrı bir  │
+ * │ kod→anahtar tablosu tutulmadı: o tablo bu listeyle ayrı     │
+ * │ bakımlanır ve yeni bir hava kodu eklendiğinde biri          │
+ * │ güncellenip diğeri atlanır. Tek liste, tek yer; tip de      │
+ * │ `Record<WeatherIcon, string>` olduğu için eksik anahtar     │
+ * │ derlemede yakalanıyor.                                       │
+ * └──────────────────────────────────────────────────────────────┘
+ */
+export type WeatherIcon =
+  | "wClear" | "wPartly" | "wCloudy" | "wFog" | "wDrizzle"
+  | "wRain" | "wSnow" | "wShower" | "wSnowShower" | "wStorm";
+
+export function weatherLabel(code: number): { icon: WeatherIcon } {
+  if (code === 0) return { icon: "wClear" };
+  if (code <= 2) return { icon: "wPartly" };
+  if (code === 3) return { icon: "wCloudy" };
+  if (code <= 48) return { icon: "wFog" };
+  if (code <= 57) return { icon: "wDrizzle" };
+  if (code <= 67) return { icon: "wRain" };
+  if (code <= 77) return { icon: "wSnow" };
+  if (code <= 82) return { icon: "wShower" };
+  if (code <= 86) return { icon: "wSnowShower" };
+  return { icon: "wStorm" };
+}
+
+/** WMO hava kodunun okura gösterilecek adı. */
+export function weatherText(code: number, dict: Dictionary): string {
+  return dict.srv[weatherLabel(code).icon];
+}
+
+export interface PrayerTimes {
+  city: string;
+  date: string;
+  times: { key: string; time: string }[];
+  next: { key: string; time: string } | null;
+  /** 36: hesaplama yönteminin adı (kaynak satırı) */
+  yontem: string;
+}
+
+const ORDER = ["Imsak", "Sunrise", "Dhuhr", "Asr", "Maghrib", "Isha"] as const;
+const KEYS: Record<string, string> = {
+  Imsak: "imsak", Sunrise: "gunes", Dhuhr: "ogle",
+  Asr: "ikindi", Maghrib: "aksam", Isha: "yatsi",
+};
+
+export async function getPrayerTimes(city: string): Promise<PrayerTimes | null> {
+  try {
+    /* 36: yöntem ve ikindi hesabı panelden (Servisler › Namaz vakitleri); yazılmamışsa Diyanet, standart ikindi */
+    const ayar = hizmetAyarOku((await getSiteSettings().catch(() => null))?.hizmet_ayar).prayer;
+    const url =
+      "https://api.aladhan.com/v1/timingsByCity?" +
+      new URLSearchParams({ city, country: "Turkey", method: String(ayar.yontem), school: ayar.ikindi === "hanefi" ? "1" : "0" });
+    const res = await fetch(url, { signal: AbortSignal.timeout(4000), next: { revalidate: 3600 } });
+    if (!res.ok) {
+      hizmetYok("Namaz vakti", `aladhan HTTP ${res.status} döndü`);
+      return null;
+    }
+    const j = (await res.json()) as {
+      data?: { timings: Record<string, string>; date: { readable: string } };
+    };
+    if (!j.data) return null;
+
+    const times = ORDER.map((k) => ({
+      key: KEYS[k],
+      time: (j.data!.timings[k] ?? "").slice(0, 5),
+    })).filter((x) => x.time);
+
+    const now = new Date().toLocaleTimeString("tr-TR", {
+      hour: "2-digit", minute: "2-digit", timeZone: "Europe/Istanbul",
+    });
+    const next = times.find((x) => x.time > now) ?? null;
+
+    return { city, date: j.data.date.readable, times, next, yontem: namazYontemAdi(ayar.yontem) };
+  } catch (e) {
+    servisUlasilmaz("Namaz vakti", "api.aladhan.com", e);
+    return null;
+  }
+}

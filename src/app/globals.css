@@ -1,0 +1,5762 @@
+/* =============================================================
+   KUZEYBATI HABER — TASARIM SİSTEMİ
+
+   Prototipten (Kuzeybatı Haber.dc.html) BİREBİR alındı.
+   Prototip mobil/masaüstü geçişini JavaScript ile yapıyordu
+   (applyDevice); gerçek sitede bunun karşılığı medya sorgusudur.
+   Aşağıdaki mobil değerler o fonksiyondaki değerlerin aynısı.
+   ============================================================= */
+
+/*
+ * ══════════════════════════════════════════════════════════════
+ *  TEMA PALETLERİ
+ *
+ *  ┌─ KOYU TİTREMENİN ASIL SEBEBİ ⚠️ ──────────────────────────┐
+ *  │ Koyu palet doğrudan `:root`a yazılmıştı ve `[data-theme=  │
+ *  │ "dark"]` diye ayrı bir blok HİÇ YOKTU.                    │
+ *  │                                                              │
+ *  │ Yani `data-theme` özniteliği gelene kadar sayfa ZORUNLU   │
+ *  │ OLARAK koyuydu. Açık tema kullanan okur, öznitelik        │
+ *  │ uygulanana kadar koyu bir kare görüyordu — üç turdur      │
+ *  │ aradığım şey buymuş.                                        │
+ *  │                                                              │
+ *  │ Artık yapı simetrik:                                        │
+ *  │   :root              → AÇIK (güvenli varsayılan)           │
+ *  │   sistem koyu + öznitelik yok → koyu                       │
+ *  │   [data-theme=dark]  → koyu                                 │
+ *  │   [data-theme=light] → açık                                 │
+ *  │                                                              │
+ *  │ Öznitelik hiç gelmese bile sayfa doğru görünüyor.          │
+ *  └──────────────────────────────────────────────────────────────┘
+ * ══════════════════════════════════════════════════════════════
+ */
+:root {
+  color-scheme: light;
+
+  --bg:#FFFFFF; --s1:#F7F8F9; --s2:#F0F2F4; --s3:#E6E9EC; --bd:#E1E5E8;
+  --tx:#111619; --mu:#66757C; --ac:#A31E1A; --ac2:#1D8F3F; --dn:#D32B1E;
+  --ai-fg:#6D28D9; --ai-bg:rgba(109,40,217,.07); --ai-bd:rgba(109,40,217,.18);
+}
+
+/* Öznitelik yoksa işletim sistemi tercihine uyuluyor */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+    --bg:#0F0F0F; --s1:#161616; --s2:#1D1D1D; --s3:#262626; --bd:#282828;
+    --tx:#EFF3F4; --mu:#8FA1A9; --ac:#B3221E; --ac2:#30D158; --dn:#FF453A;
+  }
+}
+
+/* Okur açıkça koyu seçtiyse */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg:#0F0F0F; --s1:#161616; --s2:#1D1D1D; --s3:#262626; --bd:#282828;
+  --tx:#EFF3F4; --mu:#8FA1A9; --ac:#B3221E; --ac2:#30D158; --dn:#FF453A;
+}
+
+
+/* Koyu tema kuralları — attribute'süz durum yukarıda ele alındı */
+:root {
+
+  /* Birincil düğme rengi: marka kırmızısı DEĞİL.
+     Kırmızı uyarı/silme rengi; onay düğmesinde kullanılınca
+     kullanıcı tehlikeli bir işlem sanıyor. Nötr siyah/beyaz. */
+  --btn: var(--tx); --btn-fg: var(--bg);
+
+  --gut:32px; --g:20px; --h1:44px; --h2:26px; --hero:420px;
+  /* Hero başlığı: --h1'den bir tık küçük, manşet ezici olmasın */
+  --heroTitle:36px;
+  --card:264px; --side:300px; --main:380px; --thumb:150px; --thumbH:100px;
+  --max:1320px; --max-head:100%; --fb:0 solid transparent; --lead:19px;
+  --rail-card:300px;
+  --fyW:180px; --fyT:20px; --feedMax:600px; --heroPad:104px;
+  --actBtn:38px; --aiBtnH:38px; --aiBtnP:16px;
+  --radius:14px; --radius-lg:18px;
+
+  /* Okuma boyutu — haber gövdesi bunu çarpan olarak kullanır.
+     Öznitelik <html>'de olduğu için tüm haberlerde geçerli olur. */
+  --read-scale:1;
+  --fy-thumb:150px;
+  /* Video kartı: masaüstünde 4-5 tanesi yan yana sığsın */
+  --vid-w:clamp(128px, 14vw, 162px);
+  --cat-w:264px;
+
+  /* AI özeti kutusu — mor. Marka kırmızısından ayrı bir renk:
+     okur bu bölümün makine tarafından üretildiğini bir bakışta
+     ayırt edebilmeli. */
+  --ai-fg:#A78BFA; --ai-bg:rgba(139,92,246,.10); --ai-bd:rgba(139,92,246,.22);
+}
+
+[data-read="s"]  { --read-scale: .88; }
+[data-read="m"]  { --read-scale: 1; }
+[data-read="l"]  { --read-scale: 1.14; }
+[data-read="xl"] { --read-scale: 1.3; }
+
+[data-theme="light"] {
+  color-scheme: light;
+  --bg:#FFFFFF; --s1:#F7F8F9; --s2:#F0F2F4; --s3:#E6E9EC; --bd:#E1E5E8;
+  --tx:#111619; --mu:#66757C; --ac:#A31E1A; --ac2:#1D8F3F; --dn:#D32B1E;
+  --ai-fg:#6D28D9; --ai-bg:rgba(109,40,217,.07); --ai-bd:rgba(109,40,217,.18);
+}
+
+* { box-sizing: border-box; }
+/*
+ * ┌─ SAYFA GEÇİŞİNDE AŞAĞIDAN BAŞLIYORDU ⚠️ ──────────────────┐
+ * │ `scroll-behavior: smooth` HTML kökünde tanımlıydı.        │
+ * │                                                              │
+ * │ Bağlantılar düz `<a>` iken sorun görünmüyordu: tarayıcı   │
+ * │ sayfayı sıfırdan yükleyip zaten en üstten başlıyordu.     │
+ * │                                                              │
+ * │ `<Link>`e geçince Next başa kaydırmayı KENDİ yapıyor —    │
+ * │ ve yumuşak kaydırma bunu animasyona çeviriyor. Okur yeni  │
+ * │ sayfayı aşağıdan görüp yukarı süzülüyor; "en aşağıdan     │
+ * │ başlıyor" hissi buradan geliyor.                            │
+ * │                                                              │
+ * │ Sayfa geçişi ANINDA başa dönmeli. Yumuşak kaydırma        │
+ * │ yalnızca sayfa İÇİ çapa bağlantılarında anlamlı; oraya    │
+ * │ `.kb-yumusak` sınıfıyla verilebilir.                       │
+ * └──────────────────────────────────────────────────────────────┘
+ */
+html { scroll-behavior: auto; }
+.kb-yumusak { scroll-behavior: smooth; }
+
+html {
+  /* Yazı tipi kuralları FontFaces bileşeni tarafından
+     public/fonts taranarak üretilir. Dosya adı ne olursa olsun
+     bulunur; klasör boşsa Inter kullanılır. */
+  font-family: var(--font-govde, "Yahoo Sans", Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif);
+}
+
+/* yama 312: panelin "Başlık yazı tipi" — seçilmemişse başlıklar metinle aynı */
+:where(h1, h2, h3, h4) { font-family: var(--font-baslik, inherit); }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--tx);
+  font-family: inherit;
+  -webkit-font-smoothing: antialiased;
+  min-height: 100vh;
+}
+
+h1, h2, h3, h4, p { margin: 0; }
+/* Üst şeridin öğe boşluğu: 340 px ve altında daralıyor (Header.tsx) */
+@media (max-width: 340px) { :root { --ust-bosluk: 8px; } }
+a { color: var(--ac); text-decoration: none; }
+a:hover { color: var(--tx); }
+/*
+ * ┌─ GENEL SIFIRLAMA HER DÜĞMEYİ SOLA YASLIYORDU ⚠️ ───────────┐
+ * │ Burada `text-align: left` yazıyordu. Tarayıcının düğme      │
+ * │ varsayılanı `center`; bu satır onu eziyordu.                 │
+ * │                                                                │
+ * │ Sonuç: kendi ortalamasını AÇIKÇA yazan düğmeler düzgün      │
+ * │ görünüyor (`PrimaryButton` → flex + justifyContent center), │
+ * │ yazmayanların metni ise sola kayıyordu — "Kaydet",          │
+ * │ "Şifremi sıfırla" gibi tam genişlikte düğmelerde bu          │
+ * │ bozukluk açıkça görülüyordu.                                  │
+ * │                                                                │
+ * │ Varsayılan `center`'a döndü. Sola yaslanması GEREKEN         │
+ * │ düğmeler (menü satırları, liste öğeleri) zaten kendi         │
+ * │ `display:flex` + `justify-content:flex-start` düzenlerini     │
+ * │ kuruyor; onlarda `text-align` zaten etkisiz.                  │
+ * └────────────────────────────────────────────────────────────────┘
+ */
+button { font: inherit; cursor: pointer; border: 0; background: none; color: inherit; text-align: center; padding: 0; }
+input, textarea, select { font: inherit; }
+/* Görsel olarak gizli, ekran okuyucuda duran etiketler (Tailwind'deki `sr-only` karşılığı) */
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
+}
+
+/* Prototipteki genel kural: görseller kabını doldurur. */
+img { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+/* Arapça sağdan sola. Ayna çevrilmesi gereken her yerde
+   margin-inline / padding-inline / inset-inline kullanıldı. */
+
+[data-hide-sb] { scrollbar-width: none; -ms-overflow-style: none; }
+[data-hide-sb]::-webkit-scrollbar { display: none; }
+
+/*
+ * ⚠ TAM %50 ŞART.
+ * İki özdeş kopya basılıyor; birincinin sonu ikincinin başına
+ * denk geldiği anda başa dönülüyor. Başka bir oran kullanılsa
+ * atlama görünürdü.
+ *
+ * `translate3d` donanım hızlandırması açıyor — uzun şeritte
+ * titreme oluyordu.
+ */
+@keyframes tick {
+  from { transform: translate3d(0, 0, 0); }
+  to   { transform: translate3d(-50%, 0, 0); }
+}
+@keyframes pulse { 0%,100% { opacity: 1 } 50% { opacity: .25 } }
+@keyframes shimmer { 0%,100% { opacity: 1 } 50% { opacity: .45 } }
+[dir="rtl"] [data-ticker] { animation-direction: reverse; }
+
+/* ---- Tema başına logo ----------------------------------------
+   ⚠ BU KURAL TERSTİ.
+
+   Eskiden açık temada `data-logo-light` gizleniyordu — yani
+   "açık tema logosu" tam da açık temada görünmüyordu. Panelde
+   hangi kutuya yüklersen yükle yanlış logo çıkıyordu.
+
+   Doğrusu:
+     açık tema  → logo_light_key  (koyu renkli çizim)
+     koyu tema  → logo_dark_key   (açık renkli çizim) */
+[data-theme="light"] [data-logo-dark]  { display: none; }
+[data-theme="dark"]  [data-logo-light] { display: none; }
+
+:focus-visible { outline: 2px solid var(--ac); outline-offset: 2px; border-radius: 6px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ---- Görünürlük -------------------------------------------
+   Prototip display'i JS ile atıyordu. Burada sadece GİZLİYORUZ;
+   görünürken elemanın kendi display'ine dokunmuyoruz. Aksi halde
+   flex kutular satır içine düşer — header'ın bozulma sebebi buydu. */
+@media (max-width: 860px) { [data-only="desktop"] { display: none !important; } }
+@media (min-width: 861px) { [data-only="mobile"]  { display: none !important; } }
+
+/* ---- Mobil: applyDevice() değerlerinin birebir karşılığı ---- */
+@media (max-width: 860px) {
+  :root {
+    --gut:16px; --g:14px; --h1:27px; --h2:20px; --hero:300px;
+    --heroTitle:24px;
+    --card:150px; --side:100%; --main:100%; --thumb:104px; --thumbH:74px;
+    --lead:17px; --fyW:120px; --fyT:16px; --feedMax:100%;
+    --actBtn:34px; --aiBtnH:40px; --aiBtnP:0; --heroPad:24px;
+    --fy-thumb:104px;
+    /* Mobilde üç kart görünsün: (100vw - kenar - 2 boşluk) / 3 */
+    --vid-w:calc((100vw - 2 * var(--gut) - 2 * 12px) / 3);
+    --cat-w:210px;
+    --max:100%;
+  }
+
+  /* En çok okunanlar rayı mobilde gizli (data-mob-hide) */
+  [data-mob-hide] { display: none !important; }
+
+  /* Izgaralar mobilde yatay kaydırmaya döner */
+  [data-feat] {
+    display: flex !important;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+  }
+  [data-feat] > * {
+    flex: 0 0 auto;
+    width: 220px;
+    scroll-snap-align: start;
+  }
+
+  [data-home-wrap] { max-width: 100% !important; }
+
+  /* Mobil sekme çubuğu sabit; içerik altında kalmasın */
+  body { padding-bottom: 62px; }
+}
+
+@media (min-width: 861px) {
+  [data-home-wrap] { max-width: 100%; }
+
+  /**
+   * MASAÜSTÜ İÇERİK GENİŞLİĞİ
+   *
+   * İçerik ekranın %80'ini kaplar, kalan iki yana boşluk olur.
+   * 900px alt sınırı zorunlu: kırılma noktasında 80vw ≈ 689px
+   * olurdu ve hero + yan sütun düzeni çökerdi.
+   *
+   * HEADER BU SINIRA TABİ DEĞİL — tam genişlik kalır (--max-head).
+   */
+  :root { --max: max(900px, 80vw); }
+}
+
+/* ---- İçerik genişliği --------------------------------------
+   Masaüstünde sayfa ekranın %80'ini kaplar; iki yanda boşluk
+   kalır. Header ve footer'ın ZEMİNİ tam genişlikte, yalnızca
+   içerikleri bu ölçüde ortalanır.
+
+   Ara boyutlarda (tablet, küçük dizüstü) %80 fazla dar kalırdı;
+   orada %92 kullanılıyor. */
+@media (min-width: 861px) and (max-width: 1279px) {
+  :root { --max: 92vw; }
+}
+@media (min-width: 1280px) {
+  :root { --max: 80vw; }
+}
+
+/* ---- Haber gövdesi -----------------------------------------
+   Serif kaldırıldı: gövde de sitenin yazı tipini (Yahoo Sans)
+   kullanır. İki ayrı yazı tipi hem tutarsız duruyordu hem de
+   fazladan dosya indiriyordu. */
+.prose { font-size: var(--lead); line-height: 1.72; }
+.prose p { margin: 0 0 1.1em; overflow-wrap: anywhere; }
+.prose h3 { font-family: inherit; font-size: 20px; font-weight: 800; margin: 1.6em 0 .6em; }
+.prose a { text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---- Form / düğme ------------------------------------------ */
+.field {
+  width: 100%; height: 42px; border-radius: 12px; background: var(--s2);
+  border: 1px solid var(--bd); color: var(--tx); padding: 0 14px;
+  outline: none; font-size: 14px;
+}
+.field::placeholder { color: var(--mu); }
+.field:focus { border-color: var(--ac); }
+textarea.field { height: auto; padding: 12px 14px; }
+
+.btn-pill {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 42px; padding: 0 16px; border-radius: 12px;
+  background: var(--tx); color: var(--bg); font-size: 13.5px; font-weight: 700;
+}
+.btn-pill:hover { opacity: .9; color: var(--bg); }
+.btn-pill:disabled { opacity: .5; cursor: not-allowed; }
+
+.icon-btn {
+  width: 36px; height: 36px; border-radius: 11px; background: var(--s2);
+  display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  color: var(--tx);
+}
+.icon-btn:hover { background: var(--s3); color: var(--tx); }
+
+.nav-pill {
+  padding: 7px 12px; border-radius: 9px; font-size: 13.5px; font-weight: 600;
+  color: var(--mu); white-space: nowrap;
+}
+.nav-pill:hover { color: var(--tx); }
+.nav-pill[data-active="true"] { background: var(--s2); color: var(--tx); }
+
+.chev { color: var(--mu); display: flex; align-items: center; }
+.chev:hover { color: var(--tx); }
+[dir="rtl"] .chev svg { transform: scaleX(-1); }
+
+/* =============================================================
+   Yardımcı sınıflar — iç sayfalarda (haber, kategori, arama)
+   kullanılır. Değerler ana sayfadaki satır içi stillerle aynı
+   tokenlardan gelir; ikinci bir tasarım dili yok.
+   ============================================================= */
+
+.muted { color: var(--mu); }
+.eyebrow {
+  font-size: 10.5px; font-weight: 800; letter-spacing: .07em;
+  text-transform: uppercase;
+}
+
+.badge {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 3px 8px; border-radius: 6px;
+  font-size: 10.5px; font-weight: 800; letter-spacing: .06em;
+  text-transform: uppercase; white-space: nowrap;
+}
+
+.card {
+  display: flex; flex-direction: column; min-width: 0;
+  border-radius: var(--radius); overflow: hidden;
+  background: var(--s1); border: 1px solid var(--bd);
+  color: var(--tx);
+  transition: border-color .18s ease;
+}
+.card:hover { border-color: var(--mu); color: var(--tx); }
+.card-media { position: relative; width: 100%; background: var(--s2); overflow: hidden; }
+.card-body { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 7px; }
+.card-title { font-size: 15.5px; font-weight: 700; line-height: 1.32; overflow-wrap: anywhere; text-wrap: pretty; }
+.card-meta {
+  font-size: 12px; font-weight: 600; color: var(--mu);
+  display: flex; gap: 8px; flex-wrap: wrap; align-items: center;
+}
+
+.section-head { display: flex; align-items: baseline; gap: 10px; margin: 28px 0 14px; }
+.section-head h2 { font-size: var(--h2); font-weight: 800; letter-spacing: -.03em; }
+.section-head a { font-size: 13px; font-weight: 700; }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  padding: 10px 16px; border-radius: 11px;
+  font-size: 14px; font-weight: 700;
+  background: var(--s2); color: var(--tx);
+  transition: background .15s ease;
+}
+.btn:hover { background: var(--s3); color: var(--tx); }
+.btn-primary { background: var(--tx); color: var(--bg); }
+.btn-primary:hover { background: var(--tx); color: var(--bg); opacity: .9; }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+
+/* Sana Özel liste satırı: başlık üzerine gelince altı çizilir */
+.kb-listrow:hover .kb-listrow-title { text-decoration: underline; text-underline-offset: 3px; }
+.kb-listrow { transition: opacity .15s ease; }
+.kb-listrow:hover { color: var(--tx); }
+
+@keyframes kbPulse { 0%,100% { opacity: 1 } 50% { opacity: .45 } }
+
+/* Birincil/ikincil düğme: dokununca hafif küçülme */
+.kb-primary:active:not(:disabled) { transform: scale(.985); }
+.kb-primary:disabled { cursor: default; }
+
+/* ---- Yazar / yayıncı profil başlığı --------------------------
+   Sosyal düğmeler mobilde ekranın kenarına yapışıyordu. Dar
+   ekranda tam satıra geçip sola yaslanıyorlar. */
+@media (max-width: 640px) {
+  .profil-sosyal {
+    width: 100%;
+    justify-content: flex-start;
+    padding-top: 4px;
+  }
+}
+
+/* ---- Kaydırınca daralan header -------------------------------
+   Sayfa aşağı kaydırılınca borsa şeridi ve şehir/kategori şeridi
+   kapanır; yalnızca ana satır kalır.
+
+   İKİ EŞİK var (JS tarafında): 120px'de kapanır, 60px'de açılır.
+   Tek eşik olsaydı sınırda sürekli açılıp kapanırdı.
+
+   ⚠ GRID YERİNE max-height.
+   Önce `grid-template-rows: 0fr` kullanıyordum. Satır sıfırlanıyor
+   ama kabın kendi kutu ölçüleri (kenarlık, dolgu, satır boşluğu)
+   kalıyor ve header'ın altında birkaç pikselllik açıklanamayan
+   boşluk bırakıyordu — üstte böyle bir kalıntı olmadığı için
+   header dikey olarak dengesiz görünüyordu.
+
+   `max-height: 0` + `overflow: hidden` hiçbir kalıntı bırakmıyor.
+   Yükseklik ölçmeye de gerek yok: 400px üst sınır her şeridi
+   kapsıyor ve geçişi kısaltıyor. */
+[data-daralan] {
+  overflow: hidden;
+  max-height: 400px;
+  opacity: 1;
+  transition: max-height .3s cubic-bezier(.4, 0, .2, 1),
+              opacity .18s ease;
+}
+
+:root[data-header-dar="1"] [data-daralan] {
+  /* Kutu ölçülerinin TAMAMI sıfır — kalıntı boşluk kalmasın */
+  max-height: 0;
+  opacity: 0;
+  pointer-events: none;
+  border-width: 0 !important;
+  padding-block: 0 !important;
+  margin-block: 0 !important;
+}
+
+/* Hareket azaltma tercihi olan kullanıcıda animasyon yok */
+@media (prefers-reduced-motion: reduce) {
+  [data-daralan] { transition: none; }
+}
+
+/* ---- Header ana satırı ---------------------------------------
+   Sabit yükseklik: içerik dikey olarak tam ortada durur ve
+   kaydırma modunda header'ın yüksekliği belirsiz kalmaz. */
+[data-topbar] {
+  height: 54px;
+  min-height: 54px;
+  /* Yükseklik yumuşak değişsin — kaydırma modunda büyüyor */
+  transition: height .28s cubic-bezier(.4, 0, .2, 1);
+}
+@media (max-width: 860px) {
+  [data-topbar] { height: 52px; min-height: 52px; }
+}
+
+/* ⚠ KAYDIRMA MODUNDA DAHA YÜKSEK.
+   Şeritler kapanınca header fazla inceliyor ve logo ile
+   düğmeler sıkışık duruyordu. Tek satır kaldığı için biraz
+   daha nefes alması gerekiyor. */
+:root[data-header-dar="1"] [data-topbar] {
+  height: 64px;
+  min-height: 64px;
+}
+@media (max-width: 860px) {
+  :root[data-header-dar="1"] [data-topbar] {
+    height: 60px;
+    min-height: 60px;
+  }
+}
+
+/* ---- Header ana satır yüksekliği -----------------------------
+   `alignItems: center` ile birlikte dikey ortalamayı garanti
+   ediyor: dolgu yok, sabit yükseklik var. Böylece üstteki ve
+   alttaki boşluk tam olarak eşit.
+
+   Kaydırma modunda biraz kısalıyor — şeritler kapanınca header
+   zaten sadeleşiyor, yüksek kalması gereksiz yer kaplıyordu. */
+:root { --topbar-h: 52px; }
+:root[data-header-dar="1"] { --topbar-h: 48px; }
+
+@media (max-width: 860px) {
+  :root { --topbar-h: 50px; }
+  :root[data-header-dar="1"] { --topbar-h: 46px; }
+}
+
+/* ---- Dokunma tepkisi -----------------------------------------
+   Beğeni ve kaydetme düğmeleri basıldığı ANDA küçülüyor.
+   Sunucudan yanıt beklenmiyor: iyimser güncelleme zaten
+   durumu hemen değiştiriyor, bu da dokunuşun hissedilmesini
+   sağlıyor. iOS'taki düğme davranışının aynısı. */
+.kb-tap {
+  transition:
+    background .2s ease,
+    color .2s ease,
+    border-color .2s ease,
+    width .26s cubic-bezier(.34, 1.56, .64, 1),
+    padding .26s cubic-bezier(.34, 1.56, .64, 1),
+    transform .1s ease;
+  will-change: transform;
+}
+.kb-tap:active {
+  transform: scale(.9);
+}
+@media (prefers-reduced-motion: reduce) {
+  .kb-tap, .kb-tap:active { transition: none; transform: none; }
+}
+
+/* ---- Paylaşılan yoruma inince vurgulama --------------------
+   Bağlantı `#yorum-{id}` taşıyor. Hedef yorum kısaca parlayıp
+   sönüyor; okur hangi yorumdan bahsedildiğini görüyor.
+
+   `outline` kullanılıyor, `border` değil: kenarlık düzeni
+   kaydırır, dış çizgi kaydırmaz. */
+.kb-yorum {
+  border-radius: 14px;
+  outline: 2px solid transparent;
+  outline-offset: 6px;
+  transition: outline-color .4s ease, background .4s ease;
+}
+.kb-yorum-vurgu {
+  outline-color: var(--ac);
+  background: color-mix(in srgb, var(--ac) 8%, transparent);
+  animation: kb-yorum-parla 2.4s ease;
+}
+@keyframes kb-yorum-parla {
+  0%, 100% { outline-color: transparent; }
+  15%, 55% { outline-color: var(--ac); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kb-yorum-vurgu { animation: none; }
+}
+
+/* ---- Metin arası haber önerisi ------------------------------
+   Masaüstünde solda büyük kart, sağda liste. Mobilde tek sütun:
+   dar ekranda iki sütun okunmuyor, görseller de kullanılamayacak
+   kadar küçülüyor. */
+.kb-oneri {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: 1fr;
+}
+.kb-oneri-liste {
+  display: flex;
+  flex-direction: column;
+}
+@media (min-width: 720px) {
+  .kb-oneri {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    gap: 22px;
+  }
+}
+
+/* ---- Mini video oynatıcı ------------------------------------
+   Video ekrandan çıkınca köşede küçük oynatıcı beliriyor.
+
+   ⚠ Sınıf hiç tanımlı değildi: bileşen `kb-mini` veriyordu ama
+   karşılığı yoktu, bu yüzden mini kutu inline ölçülerle
+   davranıyordu.
+
+   Köşe `data-kose` ile seçiliyor; sürüklenip bırakılınca
+   bileşen en yakın köşeyi hesaplayıp bu değeri değiştiriyor. */
+.kb-mini {
+  position: fixed !important;
+  width: min(280px, 42vw);
+  aspect-ratio: 16 / 9;
+  height: auto !important;
+  max-height: none !important;
+  border-radius: 14px;
+  overflow: hidden;
+  z-index: 120;
+  box-shadow: 0 10px 34px rgba(0, 0, 0, .38);
+  background: #000;
+  /* Sabit sağ alt köşe — sürükleme kaldırıldı */
+  inset: auto 16px 16px auto;
+}
+@media (max-width: 640px) {
+  .kb-mini { width: min(210px, 55vw); }
+}
+
+
+/* Mini modda oynatıcı çubuğu ve büyük düğmeler gizli:
+   200 piksellik kutuda üst üste biniyorlardı. */
+.kb-mini [data-player-bar],
+.kb-mini [data-player-big] { display: none !important; }
+
+
+/* ---- Beğeni ve kaydetme düğmeleri ----------------------------
+   İkonlar kütüphaneden (`AksiyonIkon`); rengi düğmenin `color`
+   değerinden alıyor. Eskiden siyah çizim dosyaları `filter` ile
+   beyaza çevriliyordu — dosyalar depoda hiç yoktu (yama 276). */
+
+/* ---- Yan sütun widget'ları -----------------------------------
+   İç dolgu dardı; başlık ve içerik kenara yapışık duruyordu. */
+aside .card,
+aside .kb-widget {
+  padding: 20px 18px;
+}
+@media (max-width: 860px) {
+  aside .card,
+  aside .kb-widget { padding: 18px 16px; }
+}
+
+
+/* ---- Metin arası haber önerisi ------------------------------
+   Solda öne çıkan haber, sağda liste.
+
+   ⚠ MOBİL AYRI TASARLANDI: masaüstü ızgarasını küçültmek
+   yetmiyordu. 160 piksellik görseller ve 28 piksellik
+   başlıklar dar ekranda kartları hantallaştırıyor. */
+/* ══════════════════════════════════════════════════════════════
+   METİN ARASINDA HABER ÖNERİSİ
+
+   Eskize göre: masaüstünde solda büyük haber (metin görselin
+   üzerinde), sağda 3 küçük haber alt alta. Mobilde tek sütun,
+   altta yalnızca 2 küçük haber yan yana.
+
+   ⚠ RENKLER TEMAYA BAĞLI.
+   Eskizde sabit gri tonlar (#E2E2E2, #C7C7C7) vardı; site koyu
+   temada da çalıştığı için değişkenler kullanılıyor. Kırmızı
+   kategori etiketi eskizdeki gibi sabit — marka rengi.
+   ══════════════════════════════════════════════════════════════ */
+.oneri {
+  margin: 26px 0;
+  max-width: 100%;
+}
+
+.oneri-baslik {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -.01em;
+  /* ⚠ Başlık altı ince çizgi kaldırıldı — blok zaten ayrışıyor */
+  margin: 0 0 12px;
+  color: var(--tx);
+}
+
+.oneri-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+
+/* ---- Kategori etiketi ---- */
+.oneri-etiket {
+  display: inline-block;
+  align-self: flex-start;
+  padding: 3px 8px;
+  border-radius: 5px;
+  background: #C81E1E;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .03em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.oneri-etiket-one { background: #E85D5A; }
+
+/* ---- ÖNE ÇIKAN ---- */
+.oneri-one {
+  position: relative;
+  display: block;
+  border-radius: 18px;
+  overflow: hidden;
+  color: inherit;
+  text-decoration: none;
+  background: var(--s2);
+}
+.oneri-one-gorsel {
+  display: block;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  background: var(--s2);
+}
+.oneri-one-gorsel img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/*
+ * Metin katmanı görselin ALT kısmında.
+ * Alttan yukarı koyu geçiş: açık görsellerde beyaz yazı
+ * okunmuyordu.
+ */
+.oneri-one-katman {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  /* Yazı kenarlara ve alta değmesin */
+  padding: 54px 20px 22px;
+  background: linear-gradient(
+    to top,
+    rgba(0, 0, 0, .88) 0%,
+    rgba(0, 0, 0, .62) 45%,
+    rgba(0, 0, 0, 0) 100%
+  );
+}
+.oneri-one-baslik {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  /* Mobilde blok içindeki en büyük öğe — belirgin olmalı */
+  font-size: 21px;
+  font-weight: 800;
+  line-height: 1.28;
+  letter-spacing: -.02em;
+  color: #fff;
+  overflow-wrap: anywhere;
+}
+.oneri-one-ozet {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1.45;
+  color: rgba(255, 255, 255, .78);
+  overflow-wrap: anywhere;
+}
+
+/* ---- KÜÇÜK HABERLER ---- */
+.oneri-liste {
+  display: grid;
+  /*
+   * ⚠ MOBİLDE İKİ SÜTUN.
+   * Eskizde küçük haberler yan yana; tek sütunda blok
+   * gereksiz uzuyordu.
+   */
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/*
+ * ⚠ ÜÇÜNCÜ HABER MOBİLDE GİZLİ.
+ * Eskizde mobilde yalnızca 2 küçük haber var. Sunucuda
+ * kesmek yerine CSS ile gizleniyor: ekran genişliği
+ * sunucuda bilinmiyor ve ilk boyamada yanlış sayı çıkardı.
+ */
+.oneri-ucuncu { display: none; }
+
+.oneri-satir {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 100%;
+  color: inherit;
+  text-decoration: none;
+}
+.oneri-satir-gorsel {
+  display: block;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--s2);
+  flex-shrink: 0;
+}
+.oneri-satir-gorsel img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.oneri-satir-metin {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  flex: 1;
+}
+.oneri-satir-baslik {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--tx);
+  overflow-wrap: anywhere;
+}
+.oneri-satir-ozet {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--mu);
+  overflow-wrap: anywhere;
+}
+
+/* ---- Mobil: zemin kutusu ---- */
+/*
+ * ⚠ MOBİLDE ZEMİN VE ÇERÇEVE YOK.
+ * Kutu, blok içindeki haberleri sayfadan koparıyor ve dar
+ * ekranda içeriği daraltıyordu. Yalnızca dikey boşluk
+ * bırakılıyor.
+ */
+@media (max-width: 768px) {
+  .oneri { padding: 0; }
+}
+
+/* ══════════════ MASAÜSTÜ: iki sütun ══════════════ */
+@media (min-width: 769px) {
+  .oneri { margin: 34px 0; }
+  .oneri-baslik { font-size: 18px; margin-bottom: 14px; }
+
+  .oneri-grid {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: 18px;
+    align-items: stretch;
+  }
+
+  /*
+   * ⚠ BÜYÜK GÖRSELİN YÜKSEKLİĞİ SAĞDAKİ ÜÇÜN TOPLAMI.
+   * Eskizdeki temel kural. `aspect-ratio` bunu bozardı:
+   * genişliğe göre yükseklik hesaplar ve sağ sütunla
+   * hizalanmazdı. Grid `stretch` ile iki sütun eşitleniyor,
+   * görsel de kabı dolduruyor.
+   */
+  .oneri-one { height: 100%; }
+  .oneri-one-gorsel {
+    aspect-ratio: auto;
+    height: 100%;
+    min-height: 260px;
+  }
+
+  .oneri-one-katman { padding: 44px 18px 18px; gap: 9px; }
+  .oneri-one-baslik { font-size: 22px; -webkit-line-clamp: 3; }
+  .oneri-one-ozet { font-size: 13px; }
+
+  /* Sağ sütun: 3 haber alt alta, yatay kart */
+  .oneri-liste {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    align-content: stretch;
+  }
+  .oneri-ucuncu { display: block; }
+
+  .oneri-satir {
+    flex-direction: row;
+    gap: 12px;
+    align-items: stretch;
+  }
+  .oneri-satir-gorsel {
+    width: 118px;
+    aspect-ratio: auto;
+    height: auto;
+    min-height: 84px;
+  }
+  .oneri-satir-baslik { font-size: 15px; -webkit-line-clamp: 3; }
+  .oneri-satir-ozet { font-size: 12px; -webkit-line-clamp: 2; }
+}
+
+/* ---- Hesap paneli · mobil ------------------------------------
+   ⚠ Kartlar dar ekranda tam genişlik kaplamalı.
+
+   Masaüstü dolgusu ve köşe yarıçapı mobilde soldan sağdan
+   boşluk bırakıyordu; içerik sıkışıyor, ekranın bir kısmı boşa
+   gidiyordu. Kartlar kenardan kenara uzanıyor, yalnızca iç
+   dolgu kalıyor. */
+@media (max-width: 640px) {
+  .hesap-panel {
+    padding-inline: 0;
+  }
+  .hesap-panel .card,
+  .hesap-panel .kb-card,
+  .hesap-panel section,
+  .hesap-panel .kb-kart {
+    /* Kabın dolgusunu aşarak tam genişliğe uzan */
+    margin-inline: calc(var(--gut) * -1);
+    border-radius: 0;
+    border-inline: none;
+    padding-inline: var(--gut);
+  }
+
+  /* Sol hizalama boşluğu kalmasın: liste ve ızgaralar tam en */
+  .hesap-panel ul,
+  .hesap-panel ol {
+    padding-inline-start: 0;
+    list-style: none;
+  }
+
+  /* Sekmeler yatay kaydırılabilir, sarmasın */
+  .hesap-sekme {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin-inline: calc(var(--gut) * -1);
+    padding-inline: var(--gut);
+  }
+  .hesap-sekme::-webkit-scrollbar { display: none; }
+  .hesap-sekme > * { flex-shrink: 0; }
+}
+
+/* Toast girişi — alttan yükselip yerine oturuyor */
+@keyframes kb-toast {
+  from { opacity: 0; transform: translateY(14px) scale(.96); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* ---- Profil kişi kartı · mobil ------------------------------
+   Kapak + avatar kartı dar ekranda kenardan kenara uzanıyor.
+   Ortada dar bir şerit gibi durması kapak fotoğrafını
+   değersizleştiriyordu. */
+@media (max-width: 640px) {
+  .kb-kisi-kart {
+    margin-inline: calc(var(--gut) * -1);
+    border-radius: 0;
+    border-inline: none;
+  }
+}
+
+/* ---- Kart üstü kayıt/beğeni düğmesi -------------------------
+   ⚠ İKONLAR SİYAH ÇİZİM.
+   Koyu temada siyah zeminde siyah ikon görünmüyordu. `filter`
+   ile beyaza çevriliyor — her renk için ayrı dosya tutmaktan
+   daha az bakım. */
+[data-theme="dark"] .kb-kart-dugme img {
+  filter: brightness(0) invert(1);
+}
+.kb-kart-dugme:active { transform: scale(.9); }
+
+/* ---- Şifre penceresi adım geçişi ---------------------------
+   Yeni adım sağdan kayarak geliyor. `cubic-bezier(.32,.72,0,1)`
+   iOS'un kullandığı eğri: hızlı başlayıp yumuşak duruyor. */
+@keyframes kb-adim {
+  from { opacity: 0; transform: translateX(18px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+
+/* ---- Reels: cam düğme --------------------------------------
+   Videonun üstünde duran düğmeler. Arkasındaki görüntü blur ile
+   bulanıklaşıyor; düz yarı saydam siyah, açık videolarda
+   okunmuyordu. */
+.kb-cam {
+  background: rgba(255, 255, 255, .13);
+  backdrop-filter: blur(14px) saturate(1.6);
+  -webkit-backdrop-filter: blur(14px) saturate(1.6);
+  border: 1px solid rgba(255, 255, 255, .18);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, .28);
+  transition: background .16s ease, transform .16s ease;
+}
+.kb-cam:active { transform: scale(.96); }
+@media (hover: hover) {
+  .kb-cam:hover { background: rgba(255, 255, 255, .2); }
+}
+
+/* Eylem rayı düğmeleri — dokunma geri bildirimi */
+.kb-reel-btn { transition: transform .14s cubic-bezier(.2,.9,.25,1.1); }
+.kb-reel-btn:active { transform: scale(.86); }
+
+/* ---- Reels: küçük ekranda ölçek -----------------------------
+   Kısa ekranlarda (yatay telefon, küçük cihaz) yazı ve düğmeler
+   taşıyordu. Kök yazı boyutu küçülünce hepsi orantılı iniyor. */
+@media (max-height: 640px) {
+  .kb-reels-kok { font-size: 92%; }
+}
+@media (max-height: 540px) {
+  .kb-reels-kok { font-size: 84%; }
+}
+
+/* Masaüstünde cam düğme sayfa zemininin üstünde duruyor —
+   videonun değil. Açık temada beyaz cam görünmediği için
+   zemin rengi temayla dönüyor. */
+.kb-cam-acik {
+  background: color-mix(in srgb, var(--s1) 82%, transparent);
+  border-color: var(--bd);
+}
+@media (hover: hover) {
+  .kb-cam-acik:hover { background: var(--s2); }
+}
+
+/* Reels iskelet — yükleniyor kartı */
+.kb-reel-iskelet > div { animation: kb-iskelet 1.3s ease-in-out infinite; }
+@keyframes kb-iskelet { 0%,100% { opacity: .5 } 50% { opacity: .85 } }
+
+/* ┌─ `kb-skeleton` TANIMSIZDI ⚠️ ──────────────────────────────┐
+   │ `TopStripSkeleton` kutularına `kb-skeleton` sınıfı         │
+   │ veriyor ama o sınıfın HİÇBİR kuralı yoktu. Satır içi stil  │
+   │ yalnızca ölçü veriyor (yükseklik 92, köşe 18); zemin ve    │
+   │ animasyon bu sınıftan gelecekti. Sonuç: ana sayfa          │
+   │ yüklenirken dört GÖRÜNMEZ kutu — iskelet hiç yoktu,        │
+   │ sayfa boş duruyordu.                                        │
+   │                                                              │
+   │ Üretilen CSS taranarak bulundu; derleme uyarı vermiyor.    │
+   │                                                              │
+   │ ⚠ `.kb-isk-*` sınıfları BAŞKA yerden geliyor               │
+   │   (`span[class^="kb-isk"]` öznitelik seçicisi). Onlarla    │
+   │   karıştırıp bu kuralı silmeyin.                            │
+   └──────────────────────────────────────────────────────────────┘ */
+.kb-skeleton {
+  background: var(--s2);
+  animation: kb-iskelet 1.3s ease-in-out infinite;
+}
+
+/* ┌─ `kb-num` TANIMSIZDI ⚠️ ───────────────────────────────────┐
+   │ Yönetici panelinde var, sitede YOKTU — ama haber başlığı   │
+   │ okunma sayısını `kb-num` ile basıyor. Sayılar orantılı     │
+   │ rakamla çiziliyor ve sayaç her saniye artarken satır       │
+   │ genişliği oynuyordu.                                        │
+   └──────────────────────────────────────────────────────────────┘ */
+.kb-num { font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+
+/* Reels video yükleme halkası */
+@keyframes kb-doner { to { transform: rotate(360deg); } }
+
+/* ---- Reels: çift dokunuşta uçan kalp ------------------------
+   Parmağın bastığı noktadan başlıyor, yukarı sıçrayıp beğeni
+   düğmesine doğru küçülerek kayboluyor.
+
+   ⚠ Hareket iki aşamalı: önce yerinde büyüyüp sıçrıyor, sonra
+   düğmeye uçuyor. Tek aşamada yapılınca kalp doğrudan köşeye
+   kayıyor ve beğeni hissi vermiyordu. */
+.kb-ucan-kalp {
+  display: block;
+  margin-left: -48px;   /* SVG'nin yarısı — dokunulan nokta merkez olsun */
+  margin-top: -48px;
+  transform-origin: center;
+  animation: kb-kalp-uc .9s cubic-bezier(.22, .8, .28, 1) forwards;
+  filter: drop-shadow(0 6px 20px rgba(0, 0, 0, .35));
+  will-change: transform, opacity;
+}
+
+@keyframes kb-kalp-uc {
+  0%   { transform: translate(0,0) scale(.25) rotate(-12deg); opacity: 0; }
+  14%  { transform: translate(0,0) scale(1.15) rotate(4deg);  opacity: 1; }
+  26%  { transform: translate(0,-14px) scale(1) rotate(0deg); opacity: 1; }
+  /* buradan sonra beğeni düğmesine doğru */
+  100% {
+    transform:
+      translate(var(--kb-dx, 0), var(--kb-dy, -220px))
+      scale(.16) rotate(6deg);
+    opacity: 0;
+  }
+}
+
+/* Hareket azaltma tercihi olanlara sade bir sönme */
+@media (prefers-reduced-motion: reduce) {
+  .kb-ucan-kalp { animation: kb-kalp-sade .5s ease forwards; }
+  @keyframes kb-kalp-sade {
+    0%   { transform: scale(.8); opacity: 0; }
+    30%  { transform: scale(1);  opacity: 1; }
+    100% { transform: scale(1);  opacity: 0; }
+  }
+}
+
+/* ---- Reels tam ekran modu -----------------------------------
+   Sayfa kendini tam ekran yapıyor; başlık, alt bilgi ve mobil
+   sekme çubuğu gizleniyor.
+
+   ⚠ Ara katmandaki `bare` bayrağına GÜVENİLEMİYOR: sayfa içi
+   gezinmede ortak yerleşim yeniden oluşturulmuyor ve bayrak
+   eski değerinde kalıyor. Bu sınıf her iki gezinme türünde de
+   çalışıyor. */
+html.kb-reels-modu > body > header,
+html.kb-reels-modu > body > footer,
+html.kb-reels-modu header,
+html.kb-reels-modu footer,
+html.kb-reels-modu nav[data-tabbar] {
+  display: none !important;
+}
+
+/* Arka plan kaymasın */
+html.kb-reels-modu,
+html.kb-reels-modu body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+/* Ana kapsayıcının genişlik sınırı bu sayfada geçersiz */
+html.kb-reels-modu main {
+  max-width: 100% !important;
+  padding: 0 !important;
+}
+
+/* ---- Bülten sayfaları (tercih / çıkış / onay) ---------------
+   Çıplak mod başlığı ve alt bilgiyi zaten kaldırıyor; geriye
+   mobil sekme çubuğu için ayrılan 62 piksellik `body` dolgusu
+   kalıyordu ve ekrana sığan sayfa yine de kayıyordu.
+   (Ölçüm ve gerekçe: `components/site/BultenModu.tsx`.) */
+html.kb-bulten-modu body {
+  padding-bottom: 0 !important;
+}
+
+/* ---- /app tam ekran modu ------------------------------------
+   `kb-reels-modu` ile aynı kalıp; kırılım kökteki sınıfta,
+   ara katmandaki bayrakta değil.
+
+   ┌─ ÖLÇÜLEN SORUN: ALT VE ÜSTTEKİ BEYAZ ŞERİT ⚠️ ─────────────┐
+   │ Mobilde (390×844, açık tema) ölçüm:                        │
+   │   ekran=844  belge=906  body dolgusu alt=62px              │
+   │   body zemini=rgb(255,255,255)  kart zemini=rgb(11,12,14)  │
+   │                                                              │
+   │ 62 px, mobil sekme çubuğu için konan `body`                 │
+   │ `padding-bottom` değeri. Çubuk BU SAYFADA GİZLİ, dolayısıyla│
+   │ o şerit boş kalıyor ve gövdenin beyaz zemini koyu kartın    │
+   │ altında bant gibi görünüyor. Belge ekrandan 62 px uzun      │
+   │ olduğu için sayfa da kayıyor; telefonda lastik etkisiyle    │
+   │ çekilince aynı beyaz ÜSTTE de görünüyor.                    │
+   │                                                              │
+   │ ⚠ ÜÇ ŞEY BİRDEN GEREKİYOR, biri eksik kalırsa şerit döner: │
+   │   1. dolgu sıfırlanacak  2. gövde zemini kartla aynı       │
+   │   3. kaydırma kapatılacak (`overflow` + `overscroll`)      │
+   └──────────────────────────────────────────────────────────────┘ */
+html.kb-app-modu > body > header,
+html.kb-app-modu > body > footer,
+html.kb-app-modu header,
+html.kb-app-modu footer,
+html.kb-app-modu nav[data-tabbar] {
+  display: none !important;
+}
+
+html.kb-app-modu,
+html.kb-app-modu body {
+  overflow: hidden;
+  overscroll-behavior: none;
+  /* ⚠ Mobil sekme çubuğu dolgusu: çubuk burada yok */
+  padding-bottom: 0 !important;
+  background: var(--bg);
+}
+
+html.kb-app-modu main {
+  max-width: 100% !important;
+  padding: 0 !important;
+}
+
+/*
+ * ⚠ EŞİK 1100, 760 DEĞİL.
+ * `UygulamaKarti` koyu mobil düzenini `mobil || dar` ile, yani
+ * 1100 px'in ALTINDA çiziyor. Sayfa zemini 760'ta dönseydi
+ * 761–1100 arasında koyu kart açık zeminin üstünde kalırdı.
+ */
+@media (max-width: 1100px) {
+  html.kb-app-modu,
+  html.kb-app-modu body {
+    background: #0b0c0e;
+    /* Tarayıcının kendi yüzeyleri de koyu olsun (kaydırma parlaması) */
+    color-scheme: dark;
+  }
+}
+
+.kb-app-sayfa {
+  position: relative;
+  /*
+   * ⚠ `height` DE var, `min-height` de: yalnızca `min-height`
+   * olsaydı belge içerikten uzayabilir ve kaydırma payı geri
+   * gelirdi. `dvh` adres çubuğu açılıp kapanırken doğru ölçü.
+   */
+  height: 100dvh;
+  min-height: 100dvh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  box-sizing: border-box;
+}
+.kb-app-sayfa[data-koyu] { background: #0b0c0e; }
+
+/*
+ * ⚠ İLK KAREDEKİ AÇIK PARLAMA.
+ * `mobil` ölçümü ilk `useEffect`te bitiyor; o kareye kadar
+ * `data-koyu` henüz yok ve sayfa `var(--bg)` çiziyordu. Telefonda
+ * bu, koyu kart gelmeden önce bir kare BEYAZ ekran demekti.
+ * Eşik JS'teki `mobil || dar` ile aynı: 1100.
+ */
+@media (max-width: 1100px) {
+  .kb-app-sayfa { background: #0b0c0e; }
+}
+
+/*
+ * ┌─ KARTI EBEVEYN DOLDURUYOR ⚠️ ──────────────────────────────┐
+ * │ Kartın kendi `height: 100%` kuralı burada çözülmüyordu:    │
+ * │ ölçüm → sarmalayıcı 844 px, kart 651 px. Yüzde yükseklik,  │
+ * │ yüksekliğini `min-height` + `flex` üzerinden alan bir       │
+ * │ kaptan belirli sayılmadığı için tarayıcı `auto` gibi       │
+ * │ davranıp kartı içeriği kadar çiziyordu.                    │
+ * │                                                              │
+ * │ ⚠ KARTIN KENDİ KURALINA DOKUNULMUYOR: aynı bileşen reels   │
+ * │   akışında da kullanılıyor, orada `100%` doğru çalışıyor.  │
+ * │   Düzeltme yalnızca bu sayfanın ebeveyninde.                │
+ * └──────────────────────────────────────────────────────────────┘
+ */
+/*
+ * ⚠ GENİŞLİK SINIRI YOK.
+ * Önce 1100 px'lik bir tavan vardı: 1440 px'lik ekranda kartın
+ * sağında ve solunda 170 px'lik sayfa zemini şeridi kalıyordu ve
+ * sağdaki gri kolon birden kesiliyordu — "tam ekranı kaplamıyor"
+ * şikâyetinin masaüstü hâli. Reels akışında da bu kart dilimin
+ * TAMAMINI kapladığı için tavansız hâli ikisini birebir yapıyor.
+ */
+.kb-app-govde {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+.kb-app-govde > section {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+}
+
+/* Üst sol köşedeki çıkış bağlantısı */
+.kb-app-geri {
+  position: absolute;
+  z-index: 5;
+  top: calc(14px + env(safe-area-inset-top));
+  inset-inline-start: calc(16px + env(safe-area-inset-left));
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 13px;
+  border-radius: 999px;
+  font-size: 13.5px;
+  font-weight: 600;
+  text-decoration: none;
+  color: var(--mu);
+  background: var(--h-dolgu);
+  transition: background .15s, color .15s;
+}
+/* Koyu dalda kart zeminiyle uyumlu */
+.kb-app-sayfa[data-koyu] .kb-app-geri {
+  color: rgba(255, 255, 255, .72);
+  background: rgba(255, 255, 255, .1);
+}
+@media (hover: hover) {
+  .kb-app-geri:hover { color: var(--tx); background: var(--h-dolgu2); }
+  .kb-app-sayfa[data-koyu] .kb-app-geri:hover {
+    color: #fff; background: rgba(255, 255, 255, .18);
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   HESAP PANELİ — ORTAK DÜĞME VE DÜZEN
+   ══════════════════════════════════════════════════════════════ */
+
+/* ---- Düğmeler -----------------------------------------------
+   ⚠ ÜÇ SORUN VARDI:
+   1. `<a>` etiketleri satır içi olduğu için yazı sola yaslanıyordu
+      — `display:inline-flex` + `justify-content:center` gerekiyor.
+   2. Bazı düğmeler vurgu renginde (kırmızı) idi; panelde her
+      düğme birincil görünüyordu.
+   3. Köşe yarıçapı 10px, kartların 16px yarıçapının yanında
+      sert duruyordu. */
+.kb-acc button,
+.kb-acc .kb-btn,
+.kb-acc a.kb-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  text-align: center;
+  border-radius: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+/* Panelde varsayılan düğme nötr: koyu temada beyaz, açıkta siyah */
+.kb-acc .kb-btn {
+  background: var(--s2);
+  color: var(--tx);
+  border: 1px solid var(--bd);
+  padding: 11px 18px;
+  font-size: 13.5px;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background .15s ease, transform .12s ease;
+}
+.kb-acc .kb-btn:active { transform: scale(.97); }
+@media (hover: hover) {
+  .kb-acc .kb-btn:hover { background: var(--bd); }
+}
+
+/* Ana eylem — ters renk, yine vurgu kırmızısı değil */
+.kb-acc .kb-btn-ana {
+  background: var(--tx);
+  color: var(--bg);
+  border-color: var(--tx);
+}
+@media (hover: hover) {
+  .kb-acc .kb-btn-ana:hover { opacity: .88; background: var(--tx); }
+}
+
+/* Yıkıcı eylem — yalnızca silme */
+.kb-acc .kb-btn-sil {
+  background: transparent;
+  color: #dc2626;
+  border-color: rgba(220, 38, 38, .35);
+}
+
+/* ---- Masaüstünde genişliği kullan ---------------------------
+   Panel tek sütun dikey diziliyordu ve geniş ekranda sağ taraf
+   boş kalıyordu. Kartlar ızgaraya geçiyor. */
+@media (min-width: 900px) {
+  /*
+   * ⚠ `align-items: start` KART YÜKSEKLİKLERİNİ BOZUYORDU.
+   *
+   * Her kart kendi içeriği kadar uzuyordu; özeti uzun olan
+   * kart yanındakinden yüksek kalıyor, satırlar tırtıklı
+   * görünüyordu. `stretch` ile aynı satırdaki kartlar eşit
+   * yükseklikte.
+   */
+  .kb-acc-izgara {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+    gap: 14px;
+    align-items: stretch;
+  }
+  .kb-acc-izgara > li { height: 100%; }
+  .kb-acc-tek { grid-column: 1 / -1; }
+}
+
+/*
+ * ⚠ HABERLERİM TEK SÜTUN.
+ *
+ * Diğer listeler iki sütuna sığıyor ama haber kartı kapak +
+ * başlık + rozet + dört eylem düğmesi taşıyor; iki sütunda
+ * sıkışıyor ve düğmeler alt satıra kayıyordu.
+ */
+.kb-acc-tekli { display: grid; gap: 12px; }
+.kb-acc-tekli > li { height: auto; }
+
+/* ---- Haber editörü · masaüstü iki sütun ---------------------
+   Form tek sütun dikey diziliyordu; 1000px üstü ekranlarda
+   sağ taraf boş kalıyor ve yazar sürekli kaydırıyordu.
+
+   `.kb-yan` işaretli alanlar sağ sütuna, kalanı sola gidiyor. */
+@media (min-width: 1000px) {
+  /*
+   * ⚠ İKİ SÜTUNLU GRİD DENENDİ VE VAZGEÇİLDİ.
+   *
+   * `grid-template-columns` iki sütun yapılınca CSS, çocukları
+   * DOM sırasına göre soldan sağa dağıtıyor. Gövde editörü dar
+   * sütuna düşüyor, alanlar birbirine karışıyordu. Hangi alanın
+   * nereye gideceğini tek tek işaretlemek gerekiyordu.
+   *
+   * Bunun yerine: form tek sütun kalıyor ama daha geniş, ve
+   * künye alanları (kategori · şehir · etiket) yan yana
+   * diziliyor. Dikey uzunluk üçte bir azalıyor, düzen bozulma
+   * riski yok.
+   */
+  /*
+   * İKİ GERÇEK SÜTUN KAPSAYICISI.
+   *
+   * ⚠ İLK DENEMEDE HER ALAN AYRI AYRI İŞARETLENMİŞTİ.
+   * `.kb-ana`/`.kb-yan` altı farklı alana tek tek veriliyordu.
+   * CSS grid otomatik yerleştirme bunları DOM sırasına göre
+   * satırlara diziyor, kısa bir alan (başlık) uzun bir alanla
+   * (kapak yükleyici) aynı satıra düşüyor, satır yüksekliği en
+   * uzun öğeye göre şişiyordu — başlıkla özet arasında dev bir
+   * boşluk oluşuyordu.
+   *
+   * Artık `.kb-ana` ve `.kb-yan` her biri TEK BİR sarmalayıcı
+   * div; içindeki alanlar kendi `gap`iyle diziliyor, birbirini
+   * hiç etkilemiyor.
+   */
+  .kb-editor {
+    /*
+     * ⚠ SABİT `max-width: 1240px` KALDIRILDI.
+     * Panelde ana sayfadaki okuma genişliği sınırı geçerli
+     * değil; sütunlar gutter dışında ekranın tamamını kullanıyor.
+     */
+    grid-template-columns: minmax(0, 1.6fr) minmax(320px, 460px);
+    gap: 16px 20px !important;
+    align-items: start;
+  }
+  .kb-editor > .kb-ana { grid-column: 1; }
+  .kb-editor > .kb-yan { grid-column: 2; }
+  .kb-editor > .kb-tam { grid-column: 1 / -1; }
+
+  /* Sağ sütun kartları — Shopify tarzı kutular */
+  .kb-editor > .kb-yan {
+    background: var(--s1);
+    border: 1px solid var(--bd);
+    border-radius: 16px;
+    padding: 16px;
+  }
+}
+
+/*
+ * ⚠ SABİT GENİŞLİK SINIRI TAMAMEN KALDIRILDI.
+ *
+ * "1180px daha geniş" yazıyordu ama yine de bir tavandı — geniş
+ * monitörde panel ekranın ortasında dar bir şerit gibi kalıyordu.
+ * Panel bir okuma sayfası değil; ana sayfadaki %70'lik okuma
+ * genişliği sınırı burada geçerli değil. `.kb-acc` artık
+ * kapsayıcısının (gutter dışında) tüm genişliğini kullanıyor.
+ */
+
+/* ---- Panel · ikonlu yuvarlak düğme -------------------------
+   Kart içindeki ve üst çubuktaki eylemler. Yazı yerine ikon:
+   dar ekranda alt satıra kaymıyor, kart taşmıyor. */
+.kb-ikon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--s2);
+  border: 1px solid var(--bd);
+  color: var(--tx);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background .15s ease, transform .12s ease;
+}
+.kb-ikon-btn:active { transform: scale(.92); }
+@media (hover: hover) {
+  .kb-ikon-btn:hover { background: var(--bd); }
+}
+.kb-ikon-sil { color: #dc2626; border-color: rgba(220, 38, 38, .3); }
+
+/* ══════════════════════════════════════════════════════════════
+   HABER GÖRÜNTÜLEME SAYFASI — BAŞTAN TASARIM
+
+   Masaüstü: sol ana içerik (~66%) · sağ istatistik sütunu (~34%),
+   ikisi de üst eylem çubuğunun ALTINDA başlıyor.
+   Mobil: tek sütun, uygulama-vari sıralama.
+   ══════════════════════════════════════════════════════════════ */
+
+.kb-detay-ust {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 10px; margin-bottom: 18px; flex-wrap: wrap;
+}
+.kb-detay-govde { display: grid; gap: 22px; }
+
+@media (min-width: 980px) {
+  .kb-detay-govde {
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 360px);
+    align-items: start;
+    gap: 28px;
+  }
+}
+
+.kb-detay-sol { display: grid; gap: 20px; min-width: 0; }
+.kb-detay-sag {
+  display: grid; gap: 16px; min-width: 0;
+  align-content: start;
+}
+/* Sağ sütun masaüstünde kaydırma sırasında sabit kalıyor */
+@media (min-width: 980px) {
+  .kb-detay-sag { position: sticky; top: 20px; }
+}
+
+.kb-detay-yazar {
+  display: flex; align-items: center; gap: 10px;
+}
+.kb-detay-icerik p {
+  font-size: 15.5px; line-height: 1.75; color: var(--tx);
+  margin: 0 0 14px;
+  overflow-wrap: anywhere;
+}
+.kb-detay-icerik h3 {
+  font-size: 18px; font-weight: 800; margin: 22px 0 10px;
+}
+
+/* İstatistik sayaç kartları — sağ sütunda 2x2 */
+.kb-detay-sayac {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+/* Yorum satırı — sabit yükseklikte avatar rozeti + gövde */
+.kb-detay-yorum {
+  display: flex; gap: 11px; align-items: flex-start;
+  padding: 13px 0;
+  border-top: 1px solid var(--bd);
+}
+.kb-detay-yorum:first-child { border-top: none; }
+
+/* Hizmetler açılır kutusu — düğmenin altından iniyor */
+@keyframes kb-dropdown {
+  from { opacity: 0; transform: translateY(-6px) scale(.98); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* ---- Kurumsal bilgi satırı ---------------------------------
+   Etiket solda sabit genişlikte, değer sağda. Dar ekranda
+   alt alta geçiyor — yan yana sıkışınca uzun adresler
+   okunmuyordu. */
+.kb-kurumsal-satir { display: grid; gap: 2px; }
+
+@media (min-width: 560px) {
+  .kb-kurumsal-satir {
+    grid-template-columns: 210px minmax(0, 1fr);
+    gap: 14px;
+    align-items: baseline;
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   FOOTER ALT SATIRI
+
+   ⚠ MOBİLDE HİZA BOZUKTU.
+   Bağlantılar, sosyal düğmeler ve telif tek bir `flex-wrap`
+   satırındaydı; dar ekranda `marginInlineStart: auto` yüzünden
+   telif ortada bir yere savruluyor, bağlantılar düzensiz
+   sarıyordu.
+
+   Artık üç ayrı blok: masaüstünde tek satır (sosyal · linkler ·
+   telif), mobilde alt alta ve sola hizalı.
+   ══════════════════════════════════════════════════════════════ */
+.kb-footer-alt {
+  display: grid;
+  gap: 16px;
+}
+
+.kb-footer-linkler {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.kb-footer-linkler a { color: var(--mu); text-decoration: none; }
+@media (hover: hover) {
+  .kb-footer-linkler a:hover { color: var(--tx); }
+}
+
+.kb-footer-telif {
+  font-size: 12.5px;
+  color: var(--mu);
+  font-weight: 500;
+}
+
+/* Masaüstü: tek satır, sosyal başta, telif sonda */
+@media (min-width: 860px) {
+  .kb-footer-alt {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 22px;
+  }
+  .kb-footer-sosyal { order: 0; }
+  .kb-footer-linkler { order: 1; }
+  .kb-footer-telif { order: 2; text-align: end; white-space: nowrap; }
+}
+
+/*
+ * Mobil: sosyal düğmeler bağlantıların ALTINDA.
+ * Üstte olsalardı, footer'a inen okur önce sekiz yuvarlak
+ * düğmeyle karşılaşıyor, aradığı "İletişim" bağlantısı
+ * aşağıda kalıyordu.
+ */
+@media (max-width: 859px) {
+  .kb-footer-sosyal { order: 2; }
+  .kb-footer-linkler {
+    order: 1;
+    gap: 12px 18px;
+  }
+  .kb-footer-telif {
+    order: 3;
+    padding-top: 4px;
+    border-top: 1px solid var(--bd);
+  }
+  .kb-footer-alt { gap: 14px; }
+}
+
+/* ---- Yan sütunsuz akış · geniş ekranda iki kolon ------------
+   Yazar ve yayıncı sayfalarında kullanılıyor. Kart tasarımı
+   ana sayfadakiyle aynı; yalnızca dizilim değişiyor. Tek
+   kolonda kart tüm genişliğe gerilip orantısını kaybediyordu. */
+@media (min-width: 1100px) {
+  .kb-akis-izgara {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}
+
+/* ---- Footer kart şeridi -------------------------------------
+   Masaüstünde mağaza kartları önce, ihbar hattı sonda.
+   Mobilde ihbar hattı en üstte — footer'a inen okurun ilk
+   göreceği şey acil iletişim olsun. */
+/*
+ * ⚠ MOBİLDE TAM GENİŞLİK DEĞİL, İKİLİ IZGARA.
+ *
+ * Kartlar `width: 100%` ile alt alta uzuyordu: üç dev şerit
+ * footer'ın yarısını kaplıyor ve iç dolgusu dar kaldığı için
+ * bomboş görünüyordu.
+ *
+ * İkili ızgara hem simetrik hem de kartlara nefes veriyor.
+ * İhbar hattı tek başına tam satır — tek sayıda kart kalınca
+ * yarım boşluk oluşmasın ve acil iletişim belirgin dursun.
+ */
+@media (max-width: 700px) {
+  .kb-footer-kartlar {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  /*
+   * ⚠ LOGO VE YAZI YAN YANA.
+   * Bir ara `flex-direction: column` denendi; logo üstte,
+   * yazı altta kalıyordu ve kartlar gereksiz uzuyordu.
+   * Yatay dizilim hem daha kompakt hem masaüstüyle tutarlı.
+   */
+  .kb-footer-kartlar > a {
+    padding: 13px 14px !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    gap: 10px !important;
+  }
+
+  /*
+   * İHBAR HATTI — MOBİL
+   *
+   * ⚠ ÖNCEKİ DENEMEDE İKON YAZIDAN KOPUKTU.
+   * İkon kendi grid hücresinde ortalanıyor, etiket başka
+   * hücrede duruyordu; ikisi arasında rastgele bir boşluk
+   * oluşuyordu.
+   *
+   * Şimdi iki satırlı grid:
+   *   1. satır → ikon ve etiket YAN YANA, birlikte ortalı
+   *   2. satır → numara, iki sütunu birden kaplıyor
+   *
+   * `kb-wa-metin` `display: contents` ile saydamlaşıyor;
+   * içindeki etiket ve numara doğrudan grid'e katılıyor.
+   */
+  .kb-footer-wa {
+    order: -1;
+    grid-column: 1 / -1;
+    display: grid !important;
+    grid-template-columns: auto auto;
+    justify-content: center;
+    align-items: center;
+    /* Satırlar arası — etiketle numara arası sıkışıktı */
+    row-gap: 10px !important;
+    column-gap: 9px !important;
+    padding: 30px 20px !important;
+    border-radius: 20px !important;
+    text-align: center;
+  }
+
+  .kb-footer-wa .kb-wa-metin { display: contents; }
+
+  .kb-footer-wa .kb-wa-ikon {
+    grid-row: 1;
+    grid-column: 1;
+    justify-self: end;
+    height: 19px !important;
+    min-width: 19px !important;
+  }
+
+  .kb-footer-wa .kb-wa-etiket {
+    grid-row: 1;
+    grid-column: 2;
+    justify-self: start;
+    font-size: 12px !important;
+    font-weight: 800 !important;
+    letter-spacing: .07em;
+    text-transform: uppercase;
+    /*
+     * ⚠ ETİKET BEYAZ, İKON VE NUMARA YEŞİL.
+     * Üçü birden yeşil olunca yazı numaranın önüne geçiyor ve
+     * göz nereye bakacağını bilemiyordu.
+     */
+    color: var(--tx) !important;
+    margin: 0 !important;
+  }
+
+  .kb-footer-wa .kb-wa-numara {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    justify-self: center;
+    margin-top: 0 !important;
+    font-size: clamp(27px, 8.5vw, 38px) !important;
+    font-weight: 800 !important;
+    letter-spacing: .05em;
+    color: #25D366 !important;
+    white-space: nowrap;
+  }
+
+  /* Mobilde etiket tam adıyla */
+  .kb-footer-wa .kb-wa-etiket::after {
+    content: " İhbar Hattı";
+  }
+}
+
+/* Çok dar ekranda ikili ızgara da sıkışıyor — tek sütun */
+@media (max-width: 400px) {
+  .kb-footer-kartlar { grid-template-columns: 1fr; }
+}
+
+/* ---- Şehir sayfası · hava durumu yerleşimi ------------------
+   Masaüstünde sağ sütun, mobilde en üstte ve kısaltılmış. */
+@media (max-width: 900px) {
+  .kb-sehir-hava { order: -1; width: 100%; }
+  .kb-sehir-ana  { order: 1; }
+
+  /*
+   * Mini görünüm: kart en üstte durduğu için tam boyu ekranı
+   * kaplıyordu. Günlük tahmin şeridi gizleniyor, dolgu ve
+   * yazı boyları küçülüyor — o an gereken bilgi (şu anki
+   * sıcaklık ve durum) kalıyor.
+   */
+  /*
+   * ⚠ DAHA DA KÜÇÜLDÜ.
+   * İlk denemede yalnızca tahmin şeridi gizlenmişti; kart hâlâ
+   * ekranın üçte birini kaplıyordu. Kart en üstte durduğu için
+   * haberlere ulaşmayı geciktiriyordu.
+   *
+   * Artık tek satırlık bir şerit: ikon, derece ve durum yan
+   * yana; başlık ve hissedilen/nem satırı gizli.
+   */
+  .kb-sehir-hava [data-hava-gunler] { display: none; }
+  .kb-sehir-hava [data-hava-kart] { padding: 11px 14px !important; }
+  .kb-sehir-hava [data-hava-derece] { font-size: 24px; }
+  .kb-sehir-hava [data-hava-ikon] svg { width: 26px; height: 26px; }
+  .kb-sehir-hava [data-hava-detay] { font-size: 11.5px !important; margin-top: 2px !important; }
+  .kb-sehir-hava [data-hava-baslik] { margin-bottom: 6px !important; font-size: 10.5px; }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   DEPREM TAKİP
+
+   Masaüstü: solda harita, sağda liste (referans tasarım).
+   Mobil: harita üstte sabit yükseklikte, liste altında akıyor.
+   ══════════════════════════════════════════════════════════════ */
+.kb-deprem {
+  display: grid;
+  gap: 14px;
+  position: relative;
+}
+
+.kb-deprem-harita {
+  position: relative;
+  /*
+   * ⚠ HARİTA HER ŞEYİN ÜSTÜNE ÇIKIYORDU.
+   *
+   * Leaflet kendi denetimlerine ve katmanlarına 400–1000 arası
+   * `z-index` veriyor; sitenin header'ı 120, hizmet panelleri
+   * 190. Harita bunların hepsinin üstüne biniyordu.
+   *
+   * `isolation: isolate` yeni bir yığın bağlamı açıyor: Leaflet'in
+   * içerideki değerleri artık yalnızca bu kutunun içinde geçerli
+   * ve dışarıyla yarışmıyor. Haritanın kendi katman sırası
+   * bozulmuyor.
+   */
+  isolation: isolate;
+  z-index: 0;
+  background: var(--s1);
+  border: 1px solid var(--bd);
+  border-radius: 18px;
+  overflow: hidden;
+  /*
+   * ⚠ SABİT YÜKSEKLİK, `aspect-ratio` DEĞİL.
+   * Oran verilince dar ekranda harita çok kısalıyor ve
+   * noktalar üst üste biniyordu.
+   *
+   * Gerçek haritaya geçince yükseklik de arttı: 240px'te
+   * yakınlaştırma denetimleri ve noktalar sıkışıyordu.
+   */
+  height: 320px;
+}
+
+.kb-deprem-leaflet {
+  width: 100%;
+  height: 100%;
+  /* Yığın bağlamı burada da kapatılıyor — iç içe güvenlik */
+  isolation: isolate;
+  /* Leaflet kendi zeminini basıyor; kart köşeleri korunuyor */
+  border-radius: 18px;
+}
+.kb-deprem-yukleniyor {
+  background: var(--s2);
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+
+/*
+ * ⚠ LEAFLET KENDİ STİLLERİNİ GETİRİYOR.
+ * Varsayılan görünüm sitenin temasıyla uyuşmuyor: beyaz
+ * kutular, mavi bağlantılar, kalın gölgeler. Sadeleştiriliyor.
+ */
+.kb-deprem-leaflet .leaflet-control-zoom a {
+  background: var(--s1);
+  color: var(--tx);
+  border-color: var(--bd);
+  width: 32px;
+  height: 32px;
+  line-height: 32px;
+  font-size: 17px;
+}
+.kb-deprem-leaflet .leaflet-control-zoom {
+  border: none;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .18);
+  border-radius: 10px;
+  overflow: hidden;
+  margin: 12px;
+}
+.kb-deprem-leaflet .leaflet-control-attribution {
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  color: var(--mu);
+  font-size: 10px;
+  padding: 2px 7px;
+  border-radius: 8px 0 0 0;
+}
+.kb-deprem-leaflet .leaflet-control-attribution a { color: var(--mu); }
+.kb-deprem-leaflet .leaflet-tooltip {
+  background: var(--s1);
+  color: var(--tx);
+  border: 1px solid var(--bd);
+  border-radius: 9px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .2);
+  font-size: 12.5px;
+  padding: 5px 9px;
+}
+.kb-deprem-leaflet .leaflet-tooltip-top::before { border-top-color: var(--bd); }
+
+.kb-deprem-ozet {
+  position: absolute;
+  inset-inline-start: 14px;
+  bottom: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 8px 13px;
+  border-radius: 999px;
+  background: var(--bg);
+  border: 1px solid var(--bd);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mu);
+}
+.kb-deprem-ozet b { color: var(--tx); font-weight: 800; }
+
+.kb-deprem-liste {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--s1);
+  border: 1px solid var(--bd);
+  border-radius: 18px;
+  overflow: hidden;
+}
+
+.kb-deprem-suzgec {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border-bottom: 1px solid var(--bd);
+  /* Süzgeçler liste kayarken sabit kalıyor */
+  flex-shrink: 0;
+}
+.kb-deprem-suzgec select {
+  width: 100%;
+  height: 42px;
+  /* Seçim kutusunun oku ile metin çakışmasın */
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: none;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 1px solid var(--bd);
+  background: var(--s2);
+  color: var(--tx);
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.kb-deprem-etiket {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  color: var(--mu);
+  margin-bottom: 6px;
+}
+
+/* Segment anahtarı — referanstaki gibi tek kutu içinde */
+.kb-deprem-segment {
+  display: flex;
+  gap: 4px;
+  background: var(--s2);
+  border-radius: 13px;
+  padding: 4px;
+}
+.kb-deprem-segment button {
+  /*
+   * ⚠ YAZI SOLA YASLANIYORDU.
+   * `<button>` varsayılan olarak `display: inline-block` ve
+   * metni ortalıyor gibi görünse de, `flex: 1` ile genişleyen
+   * düğmelerde satır kutusu sola yaslanıyordu. `inline-flex` +
+   * `center` ile hem yatay hem dikey ortalanıyor.
+   */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  /*
+   * ⚠ `flex: 1` TEK BAŞINA YETMİYORDU.
+   *
+   * `min-width` varsayılanı `auto`; içerik düğmeden genişse
+   * flex onu küçültemiyor ve düğmeler kutudan taşıyordu
+   * ("24 saat" gibi uzun etiketlerde). `min-width: 0` bunu
+   * çözüyor.
+   *
+   * `padding: 0` de gerekli: tarayıcının varsayılan yatay
+   * dolgusu dar ekranda genişliği şişiriyordu.
+   */
+  flex: 1 1 0;
+  min-width: 0;
+  height: 34px;
+  padding: 0 6px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--mu);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background .15s ease, color .15s ease;
+}
+.kb-deprem-segment button.aktif {
+  background: var(--bg);
+  color: var(--tx);
+}
+
+.kb-deprem-kayitlar {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.kb-deprem-kart {
+  /* Kart içi metin bloğu sola, ama kartın kendisi hizalı */
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 11px 12px;
+  border: 1px solid transparent;
+  border-radius: 13px;
+  background: transparent;
+  color: var(--tx);
+  cursor: pointer;
+  text-align: start;
+  transition: background .14s ease;
+}
+.kb-deprem-kart.aktif {
+  background: var(--s2);
+  border-color: var(--bd);
+}
+@media (hover: hover) {
+  .kb-deprem-kart:hover { background: var(--s2); }
+}
+
+.kb-deprem-mag {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 13px;
+  font-size: 16px;
+  font-weight: 800;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.kb-deprem-metin { min-width: 0; flex: 1; }
+.kb-deprem-yer {
+  display: block;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kb-deprem-alt {
+  display: block;
+  font-size: 12px;
+  color: var(--mu);
+  margin-top: 3px;
+}
+
+.kb-deprem-iskelet {
+  height: 68px;
+  border-radius: 13px;
+  background: var(--s2);
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+
+.kb-deprem-bos {
+  padding: 30px 16px;
+  text-align: center;
+  font-size: 13.5px;
+  color: var(--mu);
+}
+
+.kb-deprem-kaynak {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 11px 14px;
+  border-top: 1px solid var(--bd);
+  font-size: 11.5px;
+  color: var(--mu);
+  margin: 0;
+}
+
+
+/* ---- Masaüstü: yan yana ---- */
+@media (min-width: 1000px) {
+  .kb-deprem {
+    grid-template-columns: minmax(0, 1.55fr) minmax(340px, 1fr);
+    gap: 16px;
+    /* Liste kendi içinde kayıyor, sayfa değil */
+    height: min(700px, calc(100dvh - 200px));
+  }
+  .kb-deprem-harita { height: 100%; }
+
+  /* Masaüstünde süzgeçler yan yana sığıyor */
+  .kb-deprem-suzgec {
+    grid-template-columns: 1fr 1fr;
+    align-items: end;
+  }
+  .kb-deprem-suzgec > select { grid-column: 1 / -1; }
+}
+
+
+/* ---- Harita koyu tema -------------------------------------
+   OpenStreetMap yalnızca açık karo sunuyor (CARTO'nun koyu
+   karosu artık API anahtarı istiyor). Süzgeç ile koyulaştırılıyor:
+   renkler ters çevrilip tonu düzeltiliyor — ağ isteği yok. */
+.kb-deprem-koyu .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) brightness(.92) contrast(.92) saturate(.7);
+}
+
+/* ══════════════════════════════════════════════════════════════
+   DEPREM AYRINTI PANELİ
+   Masaüstünde sağdan, mobilde alttan.
+   ══════════════════════════════════════════════════════════════ */
+.kb-detay-perde {
+  position: fixed;
+  inset: 0;
+  /*
+   * Harita artık kendi bağlamında; panel yalnızca sayfa
+   * içeriğinin üstünde olmalı, header'ın değil.
+   */
+  z-index: 190;
+  background: rgba(0, 0, 0, .5);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .26s ease;
+}
+.kb-detay-perde.acik { opacity: 1; pointer-events: auto; }
+
+.kb-deprem-detay {
+  position: fixed;
+  z-index: 200;
+  background: var(--s1);
+  border: 1px solid var(--bd);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+}
+
+/* Mobil: alttan açılıyor, aşağı doğru kapanıyor */
+@media (max-width: 899px) {
+  .kb-deprem-detay {
+    inset-inline: 0;
+    bottom: 0;
+    max-height: 78dvh;
+    border-radius: 22px 22px 0 0;
+    padding: 8px 18px calc(22px + env(safe-area-inset-bottom));
+    transform: translateY(100%);
+    transition: transform .3s cubic-bezier(.32, .72, 0, 1);
+  }
+  .kb-deprem-detay.acik { transform: translateY(0); }
+}
+
+/* Masaüstü: sağdan kayıyor */
+@media (min-width: 900px) {
+  .kb-deprem-detay {
+    top: 0;
+    bottom: 0;
+    inset-inline-end: 0;
+    width: min(400px, 92vw);
+    border-radius: 0;
+    padding: 22px;
+    transform: translateX(100%);
+    transition: transform .28s cubic-bezier(.32, .72, 0, 1);
+  }
+  /* RTL dillerde soldan gelmeli */
+  [dir="rtl"] .kb-deprem-detay { transform: translateX(-100%); }
+  .kb-deprem-detay.acik { transform: translateX(0); }
+  .kb-deprem-detay-tutamak { display: none; }
+}
+
+.kb-deprem-detay-tutamak {
+  display: grid;
+  place-items: center;
+  padding: 6px 0 4px;
+  flex-shrink: 0;
+}
+.kb-deprem-detay-tutamak span {
+  width: 40px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--bd);
+}
+
+.kb-deprem-detay-ust {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+.kb-deprem-detay-mag {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 15px;
+  font-size: 18px;
+  font-weight: 800;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+.kb-deprem-detay-yer {
+  flex: 1;
+  min-width: 0;
+  font-size: 15.5px;
+  font-weight: 700;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.kb-deprem-detay-kapat {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid var(--bd);
+  background: var(--s2);
+  color: var(--tx);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.kb-deprem-detay-liste {
+  margin: 0;
+  display: grid;
+  gap: 2px;
+}
+.kb-deprem-detay-liste > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--bd);
+}
+.kb-deprem-detay-liste > div:last-child { border-bottom: none; }
+.kb-deprem-detay-liste dt {
+  font-size: 13px;
+  color: var(--mu);
+  flex-shrink: 0;
+}
+.kb-deprem-detay-liste dd {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
+.kb-deprem-detay-dis {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  height: 46px;
+  border-radius: 14px;
+  background: var(--tx);
+  color: var(--bg);
+  font-size: 14.5px;
+  font-weight: 700;
+  text-decoration: none;
+  flex-shrink: 0;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   AKIŞ ARASI WIDGET'LAR
+
+   ┌─ MOBİLDE YAN SÜTUN EN ALTA DÜŞÜYORDU ⚠️ ──────────────────┐
+   │ Masaüstünde widget'lar haberlerin yanında. Mobilde o sütun│
+   │ akışın altına iniyor: okur onlarca haberi geçmeden piyasa,│
+   │ namaz ya da deprem bilgisini hiç görmüyordu.               │
+   │                                                              │
+   │ Aynı widget'lar iki yerde basılıyor; burada hangisinin     │
+   │ görüneceği belirleniyor. İkisi aynı anda ASLA görünmüyor.  │
+   └──────────────────────────────────────────────────────────────┘
+   ══════════════════════════════════════════════════════════════ */
+
+/* Masaüstü: yan sütun görünür, akış arası gizli */
+.kb-akis-ara { display: none; }
+
+@media (max-width: 899px) {
+  .kb-akis-ara {
+    display: block;
+    margin: 18px 0;
+  }
+
+  /*
+   * Yan sütunun kendisi gizlenmiyor — içinde bülten ve reklam
+   * gibi mobilde de gereken şeyler var. Yalnızca akışa taşınan
+   * widget'lar gizleniyor.
+   */
+  .kb-yan-sutun > .kb-yan-widget { display: none; }
+}
+
+
+/* ---- Hareketli çizgi deseni ----------------------------------
+   Sürekli akan ince eğik çizgiler. Kontrast bilerek çok düşük:
+   arka planda kalmalı, yazıyı okumayı zorlaştırmamalı. */
+
+@keyframes kb-app-kay {
+  from { transform: translate3d(0, 0, 0); }
+  to   { transform: translate3d(0, 22px, 0); }
+}
+
+/* Hareket hassasiyeti olan okurlar için durduruluyor */
+
+
+
+
+
+
+/* Panelde rozet görseli yoksa okunur bir metin düğmesi */
+
+/* ---- Görsel ---------------------------------------------------
+   ⚠ ALTA SIFIR YAPIŞIYOR.
+   `align-self: flex-end` + `display: block` şart; satır içi
+   görsel altında birkaç piksel boşluk bırakıyor ve "yapışık"
+   görünüm bozuluyordu. */
+
+/* ---- Mobil ----------------------------------------------------
+   Başlık, rozetler, sonra görsel — görsel kutunun en altına
+   değiyor. */
+
+/* ══════════════════════════════════════════════════════════════
+   BENZER HABERLER — yorumların altında
+
+   ⚠ İSKELET VE GERÇEK KART AYNI ÖLÇÜDE.
+   Aynı sınıflar paylaşılıyor; veri gelince yerleşim zıplamıyor.
+   ══════════════════════════════════════════════════════════════ */
+.kb-benzer { margin-top: 34px; }
+
+.kb-benzer-baslik {
+  margin: 0 0 16px;
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -.02em;
+}
+
+.kb-benzer-izgara {
+  display: grid;
+  gap: 18px 16px;
+  /* Mobilde iki, masaüstünde üç sütun */
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (min-width: 900px) {
+  .kb-benzer-izgara { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+.kb-benzer-kart {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  color: var(--tx);
+  text-decoration: none;
+  min-width: 0;
+}
+
+.kb-benzer-gorsel {
+  display: block;
+  position: relative;
+  aspect-ratio: 16 / 10;
+  border-radius: 13px;
+  overflow: hidden;
+  background: var(--s2);
+}
+.kb-benzer-gorsel img {
+  width: 100%; height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.kb-benzer-metin {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.36;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+
+  /*
+   * ⚠ ALT ÇİZGİ ÜSTÜNE GELİNCE.
+   * `text-decoration` doğrudan verilirse satır kırpma ile
+   * çakışıyor; `underline` ancak etkileşimde açılıyor.
+   */
+  text-decoration: underline transparent;
+  text-underline-offset: 3px;
+  transition: text-decoration-color .16s ease;
+}
+
+@media (hover: hover) {
+  .kb-benzer-kart:hover .kb-benzer-metin {
+    text-decoration-color: currentColor;
+  }
+}
+/* Dokunmatikte basılı tutunca da geri bildirim */
+.kb-benzer-kart:active .kb-benzer-metin,
+.kb-benzer-kart:focus-visible .kb-benzer-metin {
+  text-decoration-color: currentColor;
+}
+
+.kb-benzer-zaman {
+  font-size: 12px;
+  color: var(--mu);
+}
+
+/* ---- İskelet ---- */
+.kb-benzer-satir {
+  display: block;
+  height: 13px;
+  border-radius: 6px;
+  background: var(--s2);
+}
+.kb-benzer-satir.kisa { width: 45%; height: 11px; }
+.kb-benzer-yukleniyor { animation: kb-iskelet 1.2s ease-in-out infinite; }
+
+
+/* ══════════════════════════════════════════════════════════════
+   UYGULAMA TANITIM BLOĞU
+
+   Masaüstünde iki sütun: solda başlık ve mağaza kartları,
+   sağda telefon görseli. Mobilde alt alta.
+
+   ⚠ GÖRSEL ALTA SIFIR YASLANIYOR.
+   Telefon görselinin altı bloğun altıyla çakışıyor; boşluk
+   kalırsa görsel "havada" duruyor ve tasarım bozuluyor.
+   ══════════════════════════════════════════════════════════════ */
+.kb-app-tanitim {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 22px;
+  margin: 26px 0;
+
+  /*
+   * ⚠ TEMAYA GÖRE TERSLENİYOR.
+   * Açık temada koyu blok, koyu temada açık blok. Blok her iki
+   * durumda da sayfadan ayrışıyor ve dikkat çekiyor.
+   */
+  background: #0B0B0C;
+  color: #FFFFFF;
+}
+[data-theme="dark"] .kb-app-tanitim {
+  background: #F4F5F7;
+  color: #0B0B0C;
+}
+
+/* ---- Hareketli çizgi deseni ---- */
+.kb-app-desen {
+  position: absolute;
+  inset: -40%;
+  z-index: 0;
+  pointer-events: none;
+  /*
+   * İnce eğik çizgiler. Opaklık düşük: desen fark edilir ama
+   * yazıyı okumayı zorlaştırmaz.
+   */
+  background-image: repeating-linear-gradient(
+    115deg,
+    currentColor 0 1px,
+    transparent 1px 22px
+  );
+  opacity: .06;
+  animation: kb-app-kay 28s linear infinite;
+}
+@keyframes kb-app-kay {
+  from { transform: translate3d(0, 0, 0); }
+  to   { transform: translate3d(-22%, 12%, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* Hareket hassasiyeti olan okur için desen sabit */
+  .kb-app-desen { animation: none; }
+}
+
+.kb-app-icerik {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: 22px;
+  align-items: end;
+}
+
+.kb-app-sol {
+  padding: 34px 26px 30px;
+  display: grid;
+  gap: 22px;
+  align-content: center;
+}
+
+/*
+ * ⚠ BAŞLIK YOKSA DÜZEN TOPARLANIYOR.
+ * Başlık kaldırılınca kartlar üstte tek başına asılı kalıyordu.
+ * Dikey olarak ortalanıyor ve dolgu dengeleniyor — simetri
+ * korunuyor.
+ */
+.kb-app-sol.kb-app-basliksiz {
+  align-content: center;
+  justify-items: center;
+  text-align: center;
+  padding-block: 40px;
+}
+.kb-app-sol.kb-app-basliksiz .kb-app-rozetler { justify-content: center; }
+
+.kb-app-baslik {
+  margin: 0;
+  /*
+   * ⚠ ÖZEL YAZI TİPİ.
+   * `Wise` public/fonts altındaki dosyadan geliyor (FontFaces
+   * bileşeni üretiyor). Dosya yoksa listedeki sıradaki tip
+   * devreye giriyor, başlık yine düzgün görünüyor.
+   */
+  /*
+   * `--font-vurgu` FontFaces tarafından çalışma anında
+   * yazılıyor: public/fonts içindeki gövde dışı ilk aile.
+   * Dosya adına bağımlı değil.
+   */
+  font-family: var(--font-baslik, var(--font-vurgu, "Wise"), "Yahoo Sans", Inter, system-ui, sans-serif);
+  font-size: clamp(26px, 5.2vw, 40px);
+  font-weight: 800;
+  line-height: 1.18;
+  letter-spacing: -.02em;
+}
+
+/* ---- Mağaza kartları ---- */
+.kb-app-rozetler {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.kb-app-rozet {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  text-decoration: none;
+
+  /*
+   * ⚠ ÇERÇEVE YOK.
+   * Footer'daki kartlarda çerçeve var çünkü orada zemin sayfayla
+   * aynı. Burada blok zaten koyu; çerçeve gereksiz çizgi
+   * ekliyordu.
+   */
+  border: none;
+  background: #FFFFFF;
+  color: #0B0B0C;
+  transition: transform .16s ease;
+}
+[data-theme="dark"] .kb-app-rozet {
+  background: #0B0B0C;
+  color: #FFFFFF;
+}
+.kb-app-rozet:active { transform: scale(.97); }
+
+.kb-app-rozet-logo {
+  display: grid;
+  place-items: center;
+  height: 24px;
+  min-width: 24px;
+  flex-shrink: 0;
+}
+.kb-app-rozet-logo img {
+  height: 24px;
+  width: auto;
+  display: block;
+}
+
+.kb-app-rozet-yazi {
+  display: grid;
+  line-height: 1.15;
+  min-width: 0;
+}
+.kb-app-rozet-yazi span {
+  font-size: 10.5px;
+  opacity: .68;
+  white-space: nowrap;
+}
+.kb-app-rozet-yazi strong {
+  font-size: 15px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+/* ---- Telefon görseli ---- */
+.kb-app-sag {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  /* Alta sıfır: boşluk bırakılmıyor */
+  padding: 0 20px;
+}
+.kb-app-sag img {
+  display: block;
+  width: 100%;
+  max-width: 340px;
+  height: auto;
+  /* Görselin altı bloğun altıyla çakışıyor */
+  margin-bottom: -2px;
+}
+
+/* ---- Masaüstü: iki sütun ---- */
+@media (min-width: 900px) {
+  .kb-app-icerik {
+    grid-template-columns: 1fr minmax(0, 46%);
+    gap: 0;
+  }
+  .kb-app-sol { padding: 46px 44px; }
+  .kb-app-sag { justify-content: flex-end; padding: 0 40px 0 0; }
+  .kb-app-sag img { max-width: 400px; }
+}
+
+/* ---- Mobil: başlık, kartlar, görsel ---- */
+@media (max-width: 899px) {
+  .kb-app-tanitim { border-radius: 20px; }
+  .kb-app-icerik { grid-template-columns: 1fr; gap: 0; }
+  .kb-app-sol {
+    padding: 30px 22px 24px;
+    justify-items: center;
+    text-align: center;
+  }
+  .kb-app-rozetler { justify-content: center; }
+  .kb-app-sag { padding: 0 24px; }
+  .kb-app-sag img { max-width: 300px; }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   HESAP LİSTELERİ — MOBİL KENAR BOŞLUĞU
+
+   ┌─ KARTLAR KENARA YAPIŞIYORDU ⚠️ ────────────────────────────┐
+   │ Kaydedilenler ve beğenilenler dar ekranda ekranın iki      │
+   │ kenarına değiyordu: hem sıkışık görünüyor hem de kaydırma  │
+   │ sırasında karta yanlışlıkla basılıyordu.                    │
+   │                                                              │
+   │ Panelin kendi liste görünümündeki gibi nefes payı          │
+   │ bırakılıyor.                                                 │
+   └──────────────────────────────────────────────────────────────┘
+   ══════════════════════════════════════════════════════════════ */
+@media (max-width: 768px) {
+  .kb-acc-izgara {
+    padding-inline: 14px;
+    gap: 12px;
+  }
+}
+
+/* ---- Liste yükleme iskeleti ---------------------------------
+   Gerçek kartla aynı yükseklikte: veri gelince sayfa zıplamıyor. */
+.kb-acc-iskelet {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+@media (min-width: 769px) {
+  .kb-acc-iskelet {
+    grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+    gap: 14px;
+  }
+}
+@media (max-width: 768px) {
+  .kb-acc-iskelet { padding-inline: 14px; gap: 12px; }
+}
+
+.kb-acc-iskelet > li {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--s1);
+  border: 1px solid var(--bd);
+}
+.kb-acc-iskelet .kb-isk-gorsel {
+  width: 92px;
+  height: 68px;
+  border-radius: 11px;
+  flex-shrink: 0;
+}
+.kb-acc-iskelet .kb-isk-metin {
+  flex: 1;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.kb-acc-iskelet span[class^="kb-isk"] {
+  background: var(--s3);
+  border-radius: 7px;
+  animation: kb-iskelet 1.2s ease-in-out infinite;
+}
+
+
+/* ══════════════════════════════════════════════════════════════
+   TANITIM + DEPREM SATIRI
+
+   ⚠ İKİNCİ SÜTUN VARSA BÖLÜNÜYOR.
+   `:has()` ile ikinci çocuk denetleniyor: deprem hizmeti
+   kapalıysa tanıtım tam genişlik kalıyor, boş sütun açılmıyor.
+   ══════════════════════════════════════════════════════════════ */
+.kb-tanitim-satir {
+  display: grid;
+  gap: var(--g, 16px);
+  align-items: stretch;
+}
+
+@media (min-width: 1000px) {
+  /*
+   * ⚠ `:has()` YERİNE AÇIK SINIF.
+   * Sütun sayısına sunucu karar veriyor (`kb-iki-sutun`);
+   * CSS'in içerik denetlemesine güvenilmiyor.
+   *
+   * Tanıtım daha geniş pay alıyor: içinde başlık, kartlar ve
+   * görsel var, dar sütunda sıkışıyordu.
+   */
+  .kb-tanitim-satir.kb-iki-sutun {
+    grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  }
+}
+
+/* Satırdaki iki kutu da aynı yüksekliği paylaşıyor */
+.kb-tanitim-satir > * { min-width: 0; }
+.kb-tanitim-satir > .kb-app-tanitim { margin: 26px 0; }
+.kb-tanitim-satir > section:not(.kb-app-tanitim) {
+  margin: 26px 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/*
+ * ⚠ DAR SÜTUNDA TANITIM DÜZENİ DEĞİŞİYOR.
+ * Yarım genişlikte iki sütunlu iç düzen (yazı solda, görsel
+ * sağda) fazla sıkışıyordu; alt alta geçiyor.
+ *
+ * ⚠ SEÇİCİ `.kb-iki-sutun` İLE SINIRLANDI. Satır tek kutuya
+ *   düşünce (ana sayfa) kutu tam genişlik oluyor ve orada
+ *   sıkışma yok; sınırlandırılmasaydı 900–1319 px arasında
+ *   geniş kutu da gereksiz yere alt alta diziliyordu.
+ */
+@media (min-width: 900px) and (max-width: 1319px) {
+  .kb-tanitim-satir.kb-iki-sutun .kb-app-icerik { grid-template-columns: 1fr; }
+  .kb-tanitim-satir.kb-iki-sutun .kb-app-sol {
+    padding: 32px 26px 24px;
+    justify-items: center;
+    text-align: center;
+  }
+  .kb-tanitim-satir.kb-iki-sutun .kb-app-rozetler { justify-content: center; }
+  .kb-tanitim-satir.kb-iki-sutun .kb-app-sag { justify-content: center; padding: 0 24px; }
+  .kb-tanitim-satir.kb-iki-sutun .kb-app-sag img { max-width: 280px; }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   ARAMA EKRANI
+   ══════════════════════════════════════════════════════════════ */
+.kb-arama { max-width: 860px; margin: 0 auto; padding: 8px 0 40px; }
+
+.kb-arama-kutu {
+  display: flex; align-items: center; gap: 12px;
+  background: var(--s1); border: 1px solid var(--bd);
+  border-radius: 16px; padding: 0 16px; height: 56px;
+  transition: border-color .16s ease;
+}
+.kb-arama-kutu:focus-within { border-color: var(--mu); }
+.kb-arama-ikon { display: grid; place-items: center; color: var(--mu); flex-shrink: 0; }
+.kb-arama-kutu input {
+  flex: 1; min-width: 0; height: 100%;
+  background: transparent; border: 0; outline: none;
+  color: var(--tx); font-size: 17px; font-family: inherit;
+}
+.kb-arama-kutu input::placeholder { color: var(--mu); }
+.kb-arama-sil {
+  display: grid; place-items: center; flex-shrink: 0;
+  width: 28px; height: 28px; border-radius: 999px; border: 0;
+  background: var(--s3); color: var(--mu); cursor: pointer;
+}
+
+.kb-arama-bolum { margin-top: 30px; }
+.kb-arama-baslik {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; margin-bottom: 14px;
+}
+.kb-arama-baslik h2 {
+  font-size: 17px; font-weight: 800; letter-spacing: -.01em; margin: 0;
+}
+.kb-arama-temizle {
+  border: 0; background: transparent; cursor: pointer;
+  color: var(--dn); font-size: 14px; font-weight: 600; font-family: inherit;
+}
+
+/* ---- son aramalar ---- */
+.kb-arama-etiketler { display: flex; flex-wrap: wrap; gap: 10px; }
+.kb-arama-etiket {
+  display: inline-flex; align-items: center; gap: 8px;
+  background: var(--s2); border-radius: 999px; padding: 0 6px 0 16px; height: 42px;
+}
+.kb-arama-etiket > button:first-child {
+  border: 0; background: transparent; cursor: pointer;
+  color: var(--tx); font-size: 15px; font-weight: 600; font-family: inherit;
+}
+.kb-arama-etiket > button:last-child {
+  display: grid; place-items: center; width: 26px; height: 26px;
+  border: 0; border-radius: 999px; background: transparent;
+  color: var(--mu); cursor: pointer;
+}
+
+/* ---- trend ---- */
+.kb-trend {
+  list-style: none; margin: 0; padding: 0;
+  background: var(--s1); border: 1px solid var(--bd); border-radius: 16px;
+  overflow: hidden;
+}
+.kb-trend li + li { border-top: 1px solid var(--bd); }
+.kb-trend button {
+  display: flex; align-items: center; gap: 18px; width: 100%;
+  padding: 18px 20px; border: 0; background: transparent; cursor: pointer;
+  text-align: start; font-family: inherit;
+  transition: background-color .14s ease;
+}
+.kb-trend button:hover { background: var(--s2); }
+.kb-trend-no {
+  width: 16px; flex-shrink: 0;
+  color: var(--mu); font-size: 15px; font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.kb-trend-ad {
+  flex: 1; min-width: 0; color: var(--tx);
+  font-size: 16px; font-weight: 700;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.kb-trend-artis {
+  flex-shrink: 0; color: var(--ac2);
+  font-size: 14.5px; font-weight: 800; font-variant-numeric: tabular-nums;
+}
+
+/* ---- önerilen ---- */
+.kb-arama-oneri {
+  display: grid; gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr));
+}
+.kb-oneri-kart { display: block; text-decoration: none; color: inherit; }
+.kb-oneri-gorsel {
+  display: block; aspect-ratio: 16 / 10; border-radius: 12px;
+  overflow: hidden; background: var(--s2);
+}
+.kb-oneri-gorsel img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.kb-oneri-baslik {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow: hidden; margin-top: 9px;
+  font-size: 14px; font-weight: 700; line-height: 1.35;
+}
+.kb-oneri-kart:hover .kb-oneri-baslik { text-decoration: underline; }
+
+@media (max-width: 620px) {
+  .kb-arama-kutu { height: 50px; border-radius: 14px; }
+  .kb-arama-kutu input { font-size: 16px; }
+  .kb-arama-bolum { margin-top: 24px; }
+  .kb-trend button { padding: 15px 16px; gap: 14px; }
+  .kb-trend-ad { font-size: 15px; }
+  .kb-arama-oneri { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   YAZARLARIMIZ
+   ══════════════════════════════════════════════════════════════ */
+.kb-yazarlar { margin: 26px 0; }
+.kb-yazarlar-bas {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: 12px; margin-bottom: 14px;
+}
+.kb-yazarlar-bas h2 {
+  font-size: 18px; font-weight: 800; letter-spacing: -.01em; margin: 0;
+}
+.kb-yazarlar-bas a {
+  font-size: 13.5px; font-weight: 600; color: var(--mu); text-decoration: none;
+}
+.kb-yazarlar-bas a:hover { color: var(--tx); text-decoration: underline; }
+
+.kb-yazarlar-izgara {
+  display: grid; gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr));
+}
+
+.kb-yazar-kart {
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  padding: 18px 12px; text-align: center; text-decoration: none; color: inherit;
+  background: var(--s1); border: 1px solid var(--bd); border-radius: 16px;
+  transition: border-color .16s ease, transform .16s ease;
+}
+.kb-yazar-kart:hover { border-color: var(--mu); transform: translateY(-2px); }
+
+.kb-yazar-avatar {
+  display: grid; place-items: center;
+  width: 60px; height: 60px; border-radius: 999px; overflow: hidden;
+  background: var(--s3); color: var(--mu);
+  font-size: 22px; font-weight: 800; margin-bottom: 8px;
+}
+.kb-yazar-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+.kb-yazar-ad {
+  font-size: 14px; font-weight: 700; line-height: 1.25;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  max-width: 100%;
+}
+.kb-yazar-unvan {
+  font-size: 11.5px; color: var(--mu); line-height: 1.3;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%;
+}
+.kb-yazar-sayi { font-size: 11.5px; color: var(--mu); margin-top: 4px; }
+
+@media (max-width: 620px) {
+  .kb-yazarlar-izgara { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .kb-yazar-kart { padding: 14px 8px; border-radius: 14px; }
+  .kb-yazar-avatar { width: 50px; height: 50px; font-size: 19px; }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   REKLAM SAYFASI
+   ══════════════════════════════════════════════════════════════ */
+/*
+ * ⚠ SAYFA KABI KENDİ DOLGUSUNU VERİYOR.
+ * `max-width: 1000px` masaüstünde sayfayı ortada dar bir şerit
+ * gibi bırakıyordu; çevresindeki sayfalar `--gut` kadar kenar
+ * boşluğuyla tam genişlik kullanıyor. Aynı ölçüye getirildi.
+ */
+.kb-reklam {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 0 var(--gut) 48px;
+}
+
+/*
+ * ⚠ ORTALANMIŞ METİN YERİNE İKİ SÜTUN.
+ * Her şey ortada ve dar bir kolonda toplanınca sayfa "çaka"
+ * duruyordu. Solda metin, sağda görsel: göz soldan sağa akıyor
+ * ve masaüstünde genişlik gerçekten kullanılıyor.
+ */
+.kb-reklam-hero {
+  position: relative; isolation: isolate; overflow: hidden;
+  border-radius: 28px;
+  padding: 56px 36px;
+  background: #0B0B0C; color: #fff;
+  display: grid;
+  gap: 32px;
+  align-items: center;
+}
+@media (min-width: 900px) {
+  .kb-reklam-hero.kb-iki {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    padding: 64px 48px;
+  }
+}
+/* Görsel yoksa metin ortada — yarım düzen görünmesin */
+.kb-reklam-hero:not(.kb-iki) { text-align: center; }
+.kb-reklam-hero:not(.kb-iki) .kb-reklam-hero-ic { margin: 0 auto; }
+
+.kb-reklam-etiket {
+  display: inline-block; margin-bottom: 16px;
+  padding: 5px 13px; border-radius: 999px;
+  background: rgba(255,255,255,.13);
+  font-size: 11.5px; font-weight: 800;
+  letter-spacing: .09em; text-transform: uppercase;
+}
+[data-theme="dark"] .kb-reklam-etiket { background: rgba(0,0,0,.10); }
+
+.kb-reklam-hero-gorsel {
+  position: relative; z-index: 1;
+  display: flex; justify-content: center;
+}
+.kb-reklam-hero-gorsel img {
+  width: 100%; max-width: 460px; height: auto; display: block;
+  border-radius: 20px;
+  /* Hafif gölge: görsel zeminden ayrışsın, ağır durmasın */
+  box-shadow: 0 18px 50px rgba(0,0,0,.34);
+}
+[data-theme="dark"] .kb-reklam-hero { background: #F4F5F7; color: #0B0B0C; }
+
+.kb-reklam-desen {
+  position: absolute; inset: -40%; z-index: 0; pointer-events: none;
+  background-image: repeating-linear-gradient(
+    115deg, currentColor 0 1px, transparent 1px 22px);
+  opacity: .06;
+  animation: kb-app-kay 28s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) { .kb-reklam-desen { animation: none; } }
+
+.kb-reklam-hero-ic { position: relative; z-index: 1; max-width: 560px; }
+.kb-reklam-hero h1 {
+  margin: 0 0 16px;
+  font-size: clamp(28px, 4.6vw, 46px);
+  font-weight: 800; line-height: 1.12; letter-spacing: -.028em;
+}
+.kb-reklam-hero p { margin: 0; font-size: 16.5px; line-height: 1.62; opacity: .8; }
+
+.kb-reklam-cta {
+  display: inline-flex; align-items: center; gap: 9px; margin-top: 26px;
+  padding: 13px 24px; border-radius: 12px;
+  background: #fff; color: #0B0B0C;
+  font-size: 15px; font-weight: 800; text-decoration: none;
+  transition: transform .16s ease;
+}
+[data-theme="dark"] .kb-reklam-cta { background: #0B0B0C; color: #fff; }
+.kb-reklam-cta:active { transform: scale(.97); }
+
+.kb-reklam-bolum { margin-top: 44px; }
+.kb-reklam-bolum h2 {
+  margin: 0 0 6px; font-size: 21px; font-weight: 800; letter-spacing: -.01em;
+}
+.kb-reklam-alt { margin: 0 0 18px; font-size: 14px; color: var(--mu); }
+
+.kb-reklam-izgara {
+  display: grid; gap: 14px; margin-top: 18px;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+}
+.kb-reklam-kart {
+  background: var(--s1); border: 1px solid var(--bd);
+  border-radius: 18px; padding: 22px;
+}
+.kb-reklam-ikon {
+  display: grid; place-items: center; width: 40px; height: 40px;
+  border-radius: 12px; background: var(--s2); color: var(--tx); margin-bottom: 14px;
+}
+.kb-reklam-kart h3 { margin: 0 0 7px; font-size: 15.5px; font-weight: 800; }
+.kb-reklam-kart p { margin: 0; font-size: 13.5px; line-height: 1.55; color: var(--mu); }
+
+.kb-reklam-gorseller {
+  display: grid; gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+}
+.kb-reklam-gorseller img {
+  width: 100%; height: auto; display: block;
+  border-radius: 16px; border: 1px solid var(--bd);
+}
+
+.kb-reklam-iletisim {
+  margin-top: 44px; padding: 34px 28px; text-align: center;
+  background: var(--s1); border: 1px solid var(--bd); border-radius: 22px;
+}
+.kb-reklam-iletisim h2 { margin: 0 0 8px; font-size: 21px; font-weight: 800; }
+.kb-reklam-iletisim p {
+  margin: 0 auto 18px; max-width: 460px;
+  font-size: 14.5px; line-height: 1.6; color: var(--mu);
+}
+.kb-reklam-iletisim a {
+  display: inline-block; margin: 0 8px;
+  font-size: 16px; font-weight: 800; color: var(--tx); text-decoration: none;
+}
+.kb-reklam-iletisim a:hover { text-decoration: underline; }
+
+@media (max-width: 620px) {
+  .kb-reklam-hero { padding: 36px 22px; border-radius: 22px; gap: 26px; }
+  .kb-reklam-hero-gorsel img { max-width: 320px; border-radius: 16px; }
+  .kb-reklam-bolum { margin-top: 32px; }
+  .kb-reklam-kart { padding: 18px; border-radius: 16px; }
+  .kb-reklam-iletisim { padding: 26px 20px; }
+  .kb-reklam-iletisim a { display: block; margin: 6px 0; }
+}
+
+/* Arama iskeleti — sonuç kartlarıyla aynı ölçüde */
+.kb-arama-satir {
+  background: var(--s3);
+  border-radius: 8px;
+  animation: kb-iskelet 1.2s ease-in-out infinite;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   REKLAM ALANLARI
+   ══════════════════════════════════════════════════════════════ */
+
+/* ══════════════════════════════════════════════════════════════
+   ŞERİT İÇİN YER AÇILIYOR
+
+   ┌─ İÇERİK GEREKİRSE DARALIYOR ⚠️ ────────────────────────────┐
+   │ Şerit sabit 160 piksel. Ekranda o kadar yan boşluk yoksa  │
+   │ içerik kolonu daraltılıyor:                                 │
+   │                                                              │
+   │   --max = min(1320, ekran − 2×(şerit + boşluk×2))          │
+   │                                                              │
+   │ Böylece şeritle içerik arasında ne devasa boşluk kalıyor   │
+   │ ne de üst üste biniyorlar. Boşluk her genişlikte tam       │
+   │ değerlendirilmiş oluyor.                                     │
+   │                                                              │
+   │ ⚠ 1180 ALTINDA UYGULANMIYOR.                               │
+   │ O eşikte şerit zaten gizleniyor; içeriği boşuna daraltmak  │
+   │ tablet görünümünü bozardı.                                   │
+   └──────────────────────────────────────────────────────────────┘
+   ══════════════════════════════════════════════════════════════ */
+@media (min-width: 1180px) {
+  :root {
+    --serit-genislik: 160px;
+    --max: min(1320px, calc(100vw - 2 * (160px + 36px)));
+  }
+}
+
+/* Geniş ekranda şerit de büyüsün — boşluk boşa gitmesin */
+@media (min-width: 1800px) {
+  :root {
+    --serit-genislik: 200px;
+    --max: min(1320px, calc(100vw - 2 * (200px + 40px)));
+  }
+}
+
+/* ---- dikey şerit ----
+
+   ┌─ İÇERİĞİN ÜSTÜNE BİNİYORDU ⚠️ ─────────────────────────────┐
+   │ Şerit `inset-inline-start: 16px` ile ekranın kenarına      │
+   │ yapıştırılmıştı. Pencere daraldıkça içerik kolonu          │
+   │ genişliyor ve şerit onun ÜSTÜNE geçiyordu.                 │
+   │                                                              │
+   │ Artık konum içerik kabından hesaplanıyor:                   │
+   │     ekranın ortası ± (içerik yarısı + boşluk)               │
+   │                                                              │
+   │ Böylece şerit her genişlikte içeriğin DIŞINDA kalıyor.     │
+   │                                                              │
+   │ ⚠ SIĞMIYORSA HİÇ GÖSTERİLMİYOR.                            │
+   │ İçerik + iki şerit + boşluklar için gereken genişlik yoksa │
+   │ şerit gizleniyor; sıkıştırmak yerine yok olmak doğru.      │
+   └──────────────────────────────────────────────────────────────┘ */
+.kb-reklam-serit {
+  /*
+   * ┌─ ŞERİT DEĞİL, İÇERİK DARALIYOR ⚠️ ─────────────────────────┐
+   * │ Genişliği kalan boşluğa bağlamıştım. Boşluk azaldıkça     │
+   * │ şerit nokta kadar kalıyordu — reklam okunmaz oluyordu.    │
+   * │                                                              │
+   * │ Doğrusu tersi: şerit sabit ve okunabilir bir genişlikte   │
+   * │ duruyor, gerekirse İÇERİK KOLONU daralıyor (bkz.          │
+   * │ `--max` kuralı aşağıda).                                    │
+   * │                                                              │
+   * │ Böylece masaüstünde yan boşluk her zaman değerlendirilmiş │
+   * │ oluyor ve reklam hep aynı okunaklı boyutta.                │
+   * └──────────────────────────────────────────────────────────────┘
+   */
+  --serit-bosluk: 18px;
+  --serit-w: var(--serit-genislik, 160px);
+
+  position: fixed;
+  top: 108px;
+  bottom: 24px;
+  width: var(--serit-w);
+  overflow: hidden;
+  z-index: 5;
+}
+
+/* İçerik kabının dışına konumlanıyor */
+/*
+ * Kenardan sabit boşluk; genişlik zaten kalan alana göre
+ * hesaplandığı için içeriğe binmesi mümkün değil.
+ */
+.kb-reklam-sol { inset-inline-start: var(--serit-bosluk); }
+.kb-reklam-sag { inset-inline-end: var(--serit-bosluk); }
+
+/*
+ * Sığma eşiği: içerik (1320) + iki şerit (320) + boşluklar (48)
+ * + kenar payı. Altında şerit hiç basılmıyor.
+ */
+/*
+ * ⚠ EŞİK DÜŞÜRÜLDÜ.
+ * 1760px çok yüksekti: normal bir masaüstü ekranında (1440,
+ * 1536) yan boşluk olmasına rağmen şerit gizlenip yatay moda
+ * düşüyordu. Artık 1180px'ten itibaren dikey sütun var.
+ */
+@media (max-width: 1179px) { .kb-reklam-serit { display: none; } }
+
+.kb-reklam-akis {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  animation: kb-reklam-kay linear infinite;
+  will-change: transform;
+}
+
+/*
+ * ⚠ YÖN: YUKARIDAN AŞAĞI.
+ * Önce `0 → -50%` idi; bu içeriği yukarı çekiyor, yani göz
+ * için aşağıdan yukarı akıyor gibi görünüyordu. Ters çevrildi.
+ */
+/*
+ * ⚠ YARIYA KADAR KAYIYOR.
+ * Liste iki katına çıkarıldığı için `-50%` tam olarak bir
+ * tur demek. Başlangıçta içerik zaten ekranı doldurduğundan
+ * boşluk görünmüyor.
+ */
+@keyframes kb-reklam-kay {
+  from { transform: translateY(-50%); }
+  to   { transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kb-reklam-akis { animation: none; }
+}
+
+.kb-reklam-oge {
+  display: block;
+  flex-shrink: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--s2);
+  transition: opacity .16s ease;
+}
+.kb-reklam-oge:hover { opacity: .9; }
+.kb-reklam-oge img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
+
+/* ---- yatay kayan şerit (tablet ve mobil) ----
+   Dikey sütunlar sığmadığında aynı reklamlar tek bir yatay
+   şeritte soldan sağa akıyor. */
+.kb-reklam-yatay {
+  display: none;
+  overflow: hidden;
+  margin: 14px 0;
+  border-radius: 12px;
+}
+@media (max-width: 1179px) { .kb-reklam-yatay { display: block; } }
+
+.kb-reklam-yatay-akis {
+  display: flex;
+  gap: 10px;
+  width: max-content;
+  animation: kb-reklam-yatay-kay linear infinite;
+  will-change: transform;
+}
+@keyframes kb-reklam-yatay-kay {
+  from { transform: translateX(0); }
+  to   { transform: translateX(-50%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kb-reklam-yatay-akis { animation: none; }
+}
+.kb-reklam-yatay-oge {
+  display: block;
+  flex-shrink: 0;
+  width: 190px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--s2);
+}
+/*
+ * ⚠ YATAY MODDA 16:9.
+ * Dikey sütunda 4:3 mantıklı; yatay şeritte aynı oran gereksiz
+ * yükseklik kaplıyordu. Daha alçak bir oran ekranın üstünü
+ * boğmuyor.
+ */
+.kb-reklam-yatay-oge img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+}
+
+.kb-reklam-bant {
+  display: block;
+  margin: 18px 0;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--s2);
+  transition: opacity .16s ease;
+}
+.kb-reklam-bant:hover { opacity: .93; }
+/*
+ * ┌─ BANT EKRANI KAPLIYORDU ⚠️ ────────────────────────────────┐
+ * │ `height: auto` yüklenen görselin oranını koruyordu. Uzun   │
+ * │ bir görsel sayfanın tamamını kaplıyordu.                    │
+ * │                                                              │
+ * │ ⚠ ÜSTELİK GENEL BİR KURAL VAR:                             │
+ * │       img { height: 100% }                                   │
+ * │ O kural bantı kabının yüksekliğine çekiyor; `auto` ile     │
+ * │ birleşince öngörülemez sonuçlar veriyordu.                  │
+ * │                                                              │
+ * │ Yükseklik artık KESİN. Görsel ortasından kırpılıyor;        │
+ * │ ne oranda yüklenirse yüklensin bant ince kalıyor.          │
+ * └──────────────────────────────────────────────────────────────┘
+ */
+.kb-reklam-bant img {
+  display: block;
+  width: 100%;
+  height: 110px;
+  max-height: 110px;
+  object-fit: cover;
+  object-position: center;
+}
+@media (max-width: 767px) {
+  .kb-reklam-bant img { height: 80px; max-height: 80px; }
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   SESLİ ANLATIM — OKUNAN KELİME VURGUSU
+
+   Okunan kelime sarıya boyanıyor; okuma ilerleyince geçen
+   kelimenin sarısı YUMUŞAK kayboluyor.
+
+   ⚠ İKİ AYRI SINIF, İKİ AYRI GEÇİŞ SÜRESİ.
+   Tek sınıfla yapılsaydı sarı hem gelirken hem giderken aynı
+   hızda olurdu. Gelme HIZLI olmalı (okunan kelimeyi geç
+   göstermek kafa karıştırıyor), gitme YAVAŞ (göz takip
+   edebilsin, ekran "yanıp sönmesin").
+
+   ⚠ `background-image` DEĞİL `background-color`:
+   gradyan geçişi tarayıcıların çoğunda animasyonlanmıyor.
+   ═══════════════════════════════════════════════════════════════════ */
+.tts-aktif {
+  background-color: rgba(250, 204, 21, .55);
+  border-radius: 3px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  transition: background-color .12s ease-out;
+}
+.tts-sonen {
+  background-color: rgba(250, 204, 21, 0);
+  border-radius: 3px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  transition: background-color .6s ease-out;
+}
+
+/* Koyu temada sarı çok parlak kalıyor; biraz kısılıyor */
+html[data-theme="dark"] .tts-aktif { background-color: rgba(250, 204, 21, .38); }
+
+/*
+  ⚠ HAREKETİ AZALT AYARINA SAYGI.
+  Vurgu bilgi taşıyor, bu yüzden KALDIRILMIYOR — yalnızca
+  geçişler kapatılıyor, renk anında değişiyor.
+*/
+@media (prefers-reduced-motion: reduce) {
+  .tts-aktif, .tts-sonen { transition: none; }
+}
+
+/*
+  Sesli anlatım çubuğu — saydam `range` girdisinin klavye odağı.
+  Girdi görünmez olduğu için odak halkası RAYA çiziliyor.
+*/
+.kb-ses-cubuk:focus-within > div:first-child {
+  outline: 2px solid var(--ac);
+  outline-offset: 4px;
+  border-radius: 99px;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   HESAP PANELİ — YENİ GÖRSEL SİSTEM
+
+   Tasarımdaki iOS benzeri dil: yumuşak gri zemin, beyaz kartlar,
+   ince ayraçlar, geniş köşe yarıçapı, cam üst çubuk.
+
+   ⚠ KAPSAM `.kb-acc` İLE SINIRLI.
+     Değişkenler burada YENİDEN TANIMLANIYOR; sitenin geri kalanı
+     kendi temasıyla devam ediyor. Hesap ekranı bir uygulama
+     ekranı, site sayfası değil — ayrı bir dil taşıması doğru.
+
+   ⚠ SİTENİN TEMA ANAHTARINA BAĞLI.
+     Kendi `prefers-color-scheme` sorgusunu kurmak, kullanıcı
+     siteden "açık tema" seçtiğinde hesap ekranını koyu
+     bırakırdı. `[data-theme]` zinciri sitenin seçimini izliyor.
+   ══════════════════════════════════════════════════════════════ */
+
+.kb-acc {
+  --h-bg:     #f2f2f7;
+  --h-kart:   #ffffff;
+  --h-tx:     #1d1d1f;
+  --h-tx2:    #6e6e73;
+  --h-tx3:    #8e8e93;
+  --h-sep:    rgba(60, 60, 67, .12);
+  --h-dolgu:  rgba(118, 118, 128, .12);
+  --h-dolgu2: rgba(118, 118, 128, .2);
+  /*
+   * ⚠ KAPAKSIZ PROFİL KARTININ DOLGUSU — `--h-dolgu`DAN AYRI.
+   * Eskiden kart `--h-dolgu`/`--h-dolgu2` gradyanını
+   * kullanıyordu ve aynı gradyan üstteki kapak düğmesinde
+   * BİR DAHA boyanıyordu. İki saydam katman çarpılınca
+   * .12 → .2256 oluyor. Üstüne `background` kısayolu kartın beyaz
+   * yüzeyini de siliyordu, yani ton panel zeminine biniyordu.
+   * Ölçüm (kart İÇİNDEN, yuvarlak köşenin dışından değil):
+   *   panel 246 → kart 215, yani panelden 31 basamak KOYU.
+   * Üç sorun da giderildi; değerler kartı panelin bir ucunda +6,
+   * öbür ucunda −3 bırakıyor: ton görünür ama yumuşak.
+   * ⚠ Panelin geri kalanındaki `--h-dolgu` OLDUĞU GİBİ kaldı —
+   *   düğmeler, etiketler ve sayaç kutuları onu kullanıyor.
+   */
+  --h-kapaksiz:  rgba(118, 118, 128, .02);
+  --h-kapaksiz2: rgba(118, 118, 128, .085);
+  --h-girdi:  #f5f5f7;
+  --h-cam:    rgba(255, 255, 255, .62);
+  --h-camB:   rgba(255, 255, 255, .85);
+  /* Cam kenarındaki ışık çizgisi + seçili menü maddesinin yüzeyi */
+  --h-camHi:  rgba(255, 255, 255, .9);
+  --h-soluk:  rgba(0, 0, 0, .06);
+  --h-vurgu:  #1d1d1f;
+  --h-vurguUz:#ffffff;
+  --h-kirmizi:#a81111;
+  --h-yesil:  #1a7f37;
+  --h-turuncu:#a55300;
+  --h-golge:  0 1px 2px rgba(0, 0, 0, .04);
+  --h-blob1:  #e3e6ee;
+  --h-blob2:  #f4e2e2;
+}
+
+:root[data-theme="dark"] .kb-acc,
+html[data-theme="dark"] .kb-acc {
+  --h-bg:     #000000;
+  --h-kart:   #1c1c1e;
+  --h-tx:     #f5f5f7;
+  --h-tx2:    #a1a1a6;
+  --h-tx3:    #8e8e93;
+  --h-sep:    rgba(84, 84, 88, .45);
+  --h-dolgu:  rgba(118, 118, 128, .24);
+  --h-dolgu2: rgba(118, 118, 128, .34);
+  /*
+   * Koyu temada görünüm DEĞİŞMİYOR: değerler iki katmanın
+   * çarpımının tam karşılığı — 1-(1-.24)² = .4224,
+   * 1-(1-.34)² = .5644. İtiraz açık temadaydı.
+   */
+  --h-kapaksiz:  rgba(118, 118, 128, .20);
+  --h-kapaksiz2: rgba(118, 118, 128, .433);
+  --h-girdi:  #2c2c2e;
+  --h-cam:    rgba(36, 36, 38, .62);
+  --h-camB:   rgba(255, 255, 255, .1);
+  --h-camHi:  rgba(255, 255, 255, .06);
+  --h-soluk:  rgba(255, 255, 255, .1);
+  --h-vurgu:  #f5f5f7;
+  --h-vurguUz:#000000;
+  --h-kirmizi:#ff453a;
+  --h-yesil:  #30d158;
+  --h-turuncu:#ff9f0a;
+  --h-golge:  0 0 0 .5px rgba(255, 255, 255, .06);
+  --h-blob1:  #151a24;
+  --h-blob2:  #241316;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .kb-acc {
+    --h-bg:     #000000;
+    --h-kart:   #1c1c1e;
+    --h-tx:     #f5f5f7;
+    --h-tx2:    #a1a1a6;
+    --h-tx3:    #8e8e93;
+    --h-sep:    rgba(84, 84, 88, .45);
+    --h-dolgu:  rgba(118, 118, 128, .24);
+    --h-dolgu2: rgba(118, 118, 128, .34);
+    /*
+     * Koyu temada görünüm DEĞİŞMİYOR: değerler iki katmanın
+     * çarpımının tam karşılığı — 1-(1-.24)² = .4224,
+     * 1-(1-.34)² = .5644. İtiraz açık temadaydı.
+     */
+    --h-kapaksiz:  rgba(118, 118, 128, .20);
+    --h-kapaksiz2: rgba(118, 118, 128, .433);
+    --h-girdi:  #2c2c2e;
+    --h-cam:    rgba(36, 36, 38, .62);
+    --h-camB:   rgba(255, 255, 255, .1);
+    --h-camHi:  rgba(255, 255, 255, .06);
+    --h-soluk:  rgba(255, 255, 255, .1);
+    --h-vurgu:  #f5f5f7;
+    --h-vurguUz:#000000;
+    --h-kirmizi:#ff453a;
+    --h-yesil:  #30d158;
+    --h-turuncu:#ff9f0a;
+    --h-golge:  0 0 0 .5px rgba(255, 255, 255, .06);
+    --h-blob1:  #151a24;
+    --h-blob2:  #241316;
+  }
+}
+
+/*
+ * Zemin ve arkadaki yumuşak lekeler.
+ *
+ * ⚠ `position: fixed` + `pointer-events: none`: lekeler
+ *   kaydırmayla oynamıyor ve hiçbir tıklamayı engellemiyor.
+ * ⚠ `prefers-reduced-motion` gerekmiyor — lekeler hareketsiz.
+ */
+.kb-acc {
+  position: relative;
+  min-height: 100vh;
+  background: var(--h-bg);
+  color: var(--h-tx);
+}
+.kb-acc::before,
+.kb-acc::after {
+  content: "";
+  position: fixed;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 0;
+  filter: blur(90px);
+}
+.kb-acc::before {
+  width: 620px; height: 620px; left: -160px; top: -200px;
+  background: var(--h-blob1); opacity: .8;
+}
+.kb-acc::after {
+  width: 520px; height: 520px; right: -140px; top: 30%;
+  background: var(--h-blob2); opacity: .7;
+}
+/* İçerik lekelerin üstünde kalsın */
+.kb-acc > * { position: relative; z-index: 1; }
+
+/* ---- Kartlar ------------------------------------------------
+   Tasarımdaki beyaz kart: geniş yarıçap, çok hafif gölge,
+   kenarlık yerine ayraç rengi. */
+.kb-acc .kb-kart,
+.kb-acc .hesap-kart {
+  background: var(--h-kart);
+  border: 1px solid var(--h-sep);
+  border-radius: 20px;
+  box-shadow: var(--h-golge);
+}
+
+/* ---- Sol menü: tasarımdaki yüzen cam kart -------------------
+   ┌─ ÖLÇÜLER TASARIM DOSYASINDAN ALINDI ⚠️ ────────────────────┐
+   │ 260 px genişlik, 28 px yarıçap, 14 px iç boşluk, 4 px      │
+   │ aralık, cam zemin + 1 px açık kenar + yumuşak gölge.       │
+   │ Rakamlar tahmin değil: tasarımın `aside` ögesinin hesaplı  │
+   │ stilinden okundu.                                            │
+   │                                                              │
+   │ ⚠ ESKİ HÂLİ: beyaz kart, 20 px yarıçap, 8 px iç boşluk ve │
+   │   seçili maddede DOLU SİYAH hap. Tasarımda seçili madde    │
+   │   dolu değil; soluk bir yüzey + SOLDA KIRMIZI ÇUBUK.       │
+   └──────────────────────────────────────────────────────────────┘ */
+.kb-acc-yan {
+  width: 260px;
+  flex-shrink: 0;
+  position: sticky;
+  /*
+   * ┌─ EKRAN BOYU, ÜSTTEN VE ALTTAN BOŞLUKLU ⚠️ ────────────────┐
+   * │ Menü önce içeriği kadar uzundu; az sekmeli bir hesapta    │
+   * │ ekranın üçte birinde kalıyor, panel yarım görünüyordu.    │
+   * │                                                              │
+   * │ Şimdi yükseklik sabit: ekran boyu eksi üstten ve alttan   │
+   * │ 16'şar piksel. Kart hiçbir kenara değmiyor.                │
+   * │                                                              │
+   * │ ⚠ `dvh`, `vh` DEĞİL. Mobil tarayıcılarda adres çubuğu     │
+   * │   kayarken `vh` sabit kalıyor ve kart ekranın altından    │
+   * │   taşıyor. Masaüstünde ikisi aynı; `vh` yedek olarak      │
+   * │   önce yazılı, desteklemeyen tarayıcı onu kullanıyor.     │
+   * │                                                              │
+   * │ ⚠ YÜKSEKLİK SABİTLENDİĞİ İÇİN İÇERİDE KAYDIRMA ŞART.      │
+   * │   Çok sekmeli bir hesapta liste taşarsa "Çıkış yap"       │
+   * │   görünmez olurdu; orta bölüm kendi içinde kayıyor        │
+   * │   (`.kb-acc-yan-orta`), marka ve dip sabit duruyor.       │
+   * └──────────────────────────────────────────────────────────────┘
+   */
+  top: 16px;
+  height: calc(100vh - 32px);
+  height: calc(100dvh - 32px);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px;
+  border-radius: 28px;
+  background: var(--h-cam);
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  border: 1px solid var(--h-camB);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, .07), inset 0 1px 0 var(--h-camHi);
+}
+
+/* Yan menünün üç katmanı: marka (sabit), liste (kayar), dip (sabit) */
+.kb-acc-yan-orta {
+  flex: 1;
+  /* ⚠ `min-height:0` olmadan esnek öge içeriği kadar büyüyüp
+       taşıyor; `overflow` hiç devreye girmiyor. */
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.kb-acc-yan-dip { flex-shrink: 0; }
+
+/* Marka satırı + yuvarlak ana sayfa düğmesi */
+.kb-acc-marka {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-shrink: 0;
+  padding: 8px 10px 14px;
+}
+/*
+ * ⚠ İKİ LOGO BASILIYOR, TEMA BİRİNİ GİZLİYOR.
+ * Sitenin başlığındaki yöntemin aynısı (`[data-logo-light]` /
+ * `[data-logo-dark]`, bu dosyanın başında). Tek logoyu `filter`
+ * ile çevirmek renkli logoyu bozuyordu.
+ */
+.kb-acc-marka-logo {
+  display: flex;
+  align-items: center;
+  /* ⚠ Çok geniş bir logo 260 px'lik kartı taşırmasın */
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+.kb-acc-marka-logo img { max-width: 100%; object-fit: contain; }
+.kb-acc-marka-ad {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -.025em;
+  /* ⚠ Uzun site adı 260 px'lik kartı taşırmasın */
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kb-acc-marka-ad i { font-style: normal; color: var(--h-kirmizi); }
+.kb-acc-ev {
+  width: 32px; height: 32px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--h-dolgu);
+  color: var(--h-tx);
+  display: flex; align-items: center; justify-content: center;
+}
+
+/* Kullanıcı kutusu */
+.kb-acc-kisi {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  border-radius: 18px;
+  background: var(--h-kart);
+  margin-bottom: 10px;
+  text-decoration: none;
+  color: inherit;
+  min-width: 0;
+}
+.kb-acc-avatar {
+  width: 42px; height: 42px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--h-vurgu);
+  color: var(--h-vurguUz);
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 600; font-size: 15px;
+  object-fit: cover;
+  overflow: hidden;
+}
+.kb-acc-kisi-yazi { flex: 1; min-width: 0; }
+.kb-acc-kisi-ad {
+  display: block; font-weight: 600; font-size: 15px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.kb-acc-kisi-alt {
+  display: block; font-size: 13px; color: var(--h-tx2);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+/* Bölüm etiketi */
+.kb-acc-bolum {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--h-tx2);
+  padding: 14px 12px 6px;
+}
+.kb-acc-bolum:first-of-type { padding-top: 6px; }
+
+/* Menü maddesi */
+.kb-acc-md {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 42px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 14px;
+  font-size: 15px;
+  font-weight: 400;
+  background: transparent;
+  color: var(--h-tx);
+  text-decoration: none;
+  transition: background .2s;
+}
+.kb-acc-md[aria-current="true"],
+.kb-acc-md[aria-current="page"] {
+  background: var(--h-soluk);
+  font-weight: 600;
+}
+/* Soldaki kırmızı çubuk — seçili maddeyi tasarımdaki gibi işaretler */
+.kb-acc-md::before {
+  content: "";
+  position: absolute;
+  left: 0; top: 12px; bottom: 12px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--h-kirmizi);
+  opacity: 0;
+  transform: scaleY(.3);
+  transition: opacity .2s, transform .3s cubic-bezier(.34, 1.36, .64, 1);
+}
+.kb-acc-md[aria-current="true"]::before,
+.kb-acc-md[aria-current="page"]::before { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .kb-acc-md, .kb-acc-md::before { transition: none; }
+}
+.kb-acc-md-ad {
+  flex: 1; text-align: start; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.kb-acc-md-sayi { font-size: 13px; color: var(--h-tx3); flex-shrink: 0; }
+.kb-acc-md[data-tehlike] { color: var(--h-kirmizi); font-weight: 600; }
+
+.kb-acc-ayrac {
+  height: 1px;
+  background: var(--h-sep);
+  margin: 10px 10px 6px;
+}
+
+/* ---- İçerik başlığı ----------------------------------------- */
+.kb-acc-ustbaslik {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 8px 4px 0;
+  margin-bottom: 18px;
+}
+.kb-acc-ustbaslik h1 {
+  margin: 0;
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: -.03em;
+  line-height: 1.1;
+  /* ⚠ 320 px'te uzun bölüm adı taşıyordu */
+  overflow-wrap: anywhere;
+}
+.kb-acc-ustbaslik p {
+  margin: 6px 0 0;
+  color: var(--h-tx2);
+  font-size: 15px;
+  text-wrap: pretty;
+}
+.kb-acc-eylem {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 44px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--h-vurgu);
+  color: var(--h-vurguUz);
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .18);
+  transition: transform .12s, opacity .15s;
+}
+.kb-acc-eylem:active { transform: scale(.97); }
+
+/* ---- Girdiler ----------------------------------------------- */
+.kb-acc input:not([type="checkbox"]):not([type="radio"]),
+.kb-acc textarea,
+.kb-acc select {
+  background: var(--h-girdi);
+  border: 1px solid transparent;
+  border-radius: 14px;
+  color: var(--h-tx);
+}
+.kb-acc input:focus-visible,
+.kb-acc textarea:focus-visible,
+.kb-acc select:focus-visible {
+  outline: none;
+  border-color: var(--h-dolgu2);
+}
+
+/* ---- Düğmeler: tasarımın hap biçimi ------------------------- */
+.kb-acc .kb-btn { border-radius: 16px; }
+.kb-acc .kb-btn-ana {
+  background: var(--h-vurgu);
+  color: var(--h-vurguUz);
+  border-color: var(--h-vurgu);
+}
+.kb-acc .kb-btn-sil {
+  background: color-mix(in srgb, var(--h-kirmizi) 10%, transparent);
+  color: var(--h-kirmizi);
+  border-color: color-mix(in srgb, var(--h-kirmizi) 28%, transparent);
+}
+
+/* ---- İskelet (yükleniyor) -----------------------------------
+   ⚠ `prefers-reduced-motion` ŞART: sürekli yanıp sönen bir
+     yüzey, hareket duyarlılığı olan okurda baş dönmesi yapıyor.
+     O durumda sabit gri bir yüzey kalıyor. */
+.kb-acc .kb-iskelet {
+  background: linear-gradient(90deg,
+    var(--h-dolgu) 25%, var(--h-dolgu2) 37%, var(--h-dolgu) 63%);
+  background-size: 400% 100%;
+  animation: kb-iskelet-kay 1.4s ease infinite;
+  border-radius: 14px;
+}
+@keyframes kb-iskelet-kay {
+  0%   { background-position: 100% 50%; }
+  100% { background-position: 0 50%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kb-acc .kb-iskelet { animation: none; background: var(--h-dolgu); }
+}
+
+/* ---- Mobil cam üst çubuk ------------------------------------
+   Site başlığı hesap ekranında kaldırıldığı için (bkz. layout)
+   mobilde gezinmenin kendi çubuğu var. */
+.kb-acc-ustcubuk {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  padding: 10px 12px 0;
+}
+.kb-acc-ustcubuk > div {
+  height: 52px;
+  border-radius: 26px;
+  padding: 0 8px 0 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--h-cam);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid var(--h-camB);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .08);
+}
+@media (min-width: 981px) { .kb-acc-ustcubuk { display: none; } }
+
+/*
+ * ⚠ MOBİLDE MENÜDEKİ "ANASAYFAYA DÖN" GİZLİ.
+ * Cam üst çubuk aynı bağlantıyı taşıyor; ikisi birden
+ * görününce ekranda iki kez çıkıyordu (ekran görüntüsüyle
+ * yakalandı). Sınır üst çubuğunkiyle AYNI: 980px.
+ */
+@media (max-width: 980px) {
+  /*
+   * ⚠ `!important` ŞART — SATIR İÇİ STİL EZİYOR.
+   * Bağlantının kendi `style={{display:"flex"}}` özniteliği var
+   * ve satır içi stil, stil sayfasındaki kuralı her zaman yener.
+   * `!important` olmadan kural hiç uygulanmıyordu; ölçümde
+   * 390 ve 768 px'te hâlâ İKİ "Anasayfaya dön" görünüyordu.
+   */
+  .kb-acc nav[data-hesap-menu] [data-anasayfa],
+  .kb-acc nav[data-hesap-menu] [data-anasayfa-ayrac] { display: none !important; }
+}
+
+
+/* ══════════════════════════════════════════════════════════════
+   /app — UYGULAMA İNDİRME SAYFASI
+
+   ┌─ ÖNEK `kb-uyg-`, `kb-app-` DEĞİL ⚠️ ────────────────────────┐
+   │ Bu blok ilk yazıldığında sınıflar `kb-app-` ile başlıyordu │
+   │ ve sayfa bozuk çıktı: indirme kartları 358 px'lik kapta    │
+   │ 122 px'e düşüyor, yazılar ortalanıyordu.                    │
+   │                                                              │
+   │ Sebep: yukarıdaki UYGULAMA TANITIM bloğunda (sayfa          │
+   │ altlarındaki tanıtım şeridi) `.kb-app-sol` ZATEN VARDI —   │
+   │ `padding` ve `text-align:center` taşıyor. Aynı adı ikinci  │
+   │ kez tanımlamak eskisini silmiyor, ÜSTÜNE BİNİYOR.          │
+   │                                                              │
+   │ ⚠ YENİ SINIF EKLERKEN ÖNCE ARA. `kb-app-*` tanıtım         │
+   │   şeridinin, `kb-uyg-*` bu sayfanın.                        │
+   └──────────────────────────────────────────────────────────────┘
+
+   ┌─ NEDEN SINIF, NEDEN SATIR İÇİ STİL DEĞİL ⚠️ ────────────────┐
+   │ ÖLÇÜLEN SORUN: sayfa 320 px'te taşıyordu ve hiçbir ölçü    │
+   │ ekrana göre değişmiyordu.                                   │
+   │                                                              │
+   │ Sebep basit ama görülmesi zor: bileşen BAŞTAN SONA satır   │
+   │ içi `style` ile yazılıydı. Satır içi stil MEDYA SORGUSU    │
+   │ TAŞIYAMAZ — `@media` bir stil sayfası kuralıdır. Yani       │
+   │ "responsive değil" bir ayar hatası değildi, o yazım biçimi │
+   │ responsive olmayı teknik olarak imkânsız kılıyordu.        │
+   │                                                              │
+   │ Bu yüzden tüm ölçüler buraya taşındı.                       │
+   └──────────────────────────────────────────────────────────────┘
+
+   ┌─ LIGHT/DARK: SABİT RENK YOK ⚠️ ─────────────────────────────┐
+   │ Eski sürümde düğmeler `var(--tx)` zemin + `var(--bg)` yazı │
+   │ kullanıyordu; bu ikisi temayla terslendiği için düğme açık │
+   │ temada siyah, koyu temada beyaz oluyordu — orası doğruydu. │
+   │ Sorun MAĞAZA ROZETLERİNDEYDİ: mağazaların verdiği hazır    │
+   │ rozet görselleri kendi zeminini taşıyor (siyah zemin,      │
+   │ beyaz yazı). Bu görsel koyu temada BEYAZ düğmenin üstüne,  │
+   │ açık temada SİYAH düğmenin üstüne biniyordu; ikinci        │
+   │ durumda siyah üstüne siyah, yani rozet kayboluyordu.       │
+   │                                                              │
+   │ Çözüm: rozet görseli ARTIK DÜĞME ZEMİNİ KULLANMIYOR.       │
+   │ Nötr bir yüzeye (`--s1`) + çerçeveye (`--bd`) oturuyor;    │
+   │ hem siyah hem beyaz rozet her iki temada kenarıyla         │
+   │ görünüyor. Yazılı kart (rozet yüklenmemişse) ters düğmede  │
+   │ kalıyor, çünkü orada renkleri biz veriyoruz.               │
+   └──────────────────────────────────────────────────────────────┘
+   ══════════════════════════════════════════════════════════════ */
+
+.kb-uyg {
+  position: relative;
+  isolation: isolate;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--tx);
+  overflow-x: clip;
+}
+
+/* ---- Yumuşak zemin ışığı ----
+   Başlık ve alt bilgi olmadığı için sayfa bomboş bir kâğıda
+   benziyordu. İki soluk daire derinlik veriyor.
+
+   ⚠ `color-mix` ile vurgu renginden türetiliyor: tema değişince
+     kendiliğinden değişiyor, ayrıca koyu temada parlamıyor. */
+.kb-uyg::before,
+.kb-uyg::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  border-radius: 50%;
+  pointer-events: none;
+  filter: blur(70px);
+}
+/*
+ * ⚠ ÇOK SOLUK — ÖLÇÜLDÜ.
+ * İlk denemede %16 ve %10 verilmişti; 390 px'lik ekranda sayfanın
+ * tamamı pembe-yeşil yıkanmış görünüyordu, ekran görüntüsü
+ * şeridinin beyaz kenarları zeminle karışıyordu. Daireler
+ * küçültüldü ve opaklık üçte birine indirildi: derinlik kalıyor,
+ * renk yıkaması gidiyor.
+ */
+.kb-uyg::before {
+  inset-block-start: -240px;
+  inset-inline-start: -180px;
+  width: 380px; height: 380px;
+  background: color-mix(in srgb, var(--ac) 6%, transparent);
+}
+.kb-uyg::after {
+  inset-block-start: 60px;
+  inset-inline-end: -260px;
+  width: 420px; height: 420px;
+  background: color-mix(in srgb, var(--ac2) 4%, transparent);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .kb-uyg::before, .kb-uyg::after { display: none; }
+}
+
+/* ---- Üst şerit: tek çıkış ----
+   Site başlığı yok; okurun siteye dönebileceği TEK bağlantı bu.
+   Küçük ve köşede: sayfanın işi mağazaya göndermek. */
+.kb-uyg-ust {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px var(--gut) 0;
+}
+.kb-uyg-geri {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;              /* ⚠ dokunma hedefi 40px'in altına inmiyor */
+  padding: 0 14px 0 11px;
+  border: 1px solid var(--bd);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--s1) 70%, transparent);
+  backdrop-filter: blur(8px);
+  color: var(--tx);
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.kb-uyg-geri:active { transform: scale(.97); }
+
+/* ---- Gövde ----
+   Mobilde tek sütun. 980 px'ten sonra iki sütun: solda kimlik ve
+   indirme, sağda ekran görüntüleri. */
+.kb-uyg-govde {
+  display: grid;
+  gap: 26px;
+  /* ⚠ `minmax(0,…)`: `auto` iz max-content'e büyüyüp taşırıyor */
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  padding: 22px var(--gut) 56px;
+  max-width: 1180px;
+  margin-inline: auto;
+}
+
+/* ---- Kimlik: ikon + ad + slogan ---- */
+.kb-uyg-kimlik {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  min-width: 0;
+}
+.kb-uyg-ikon {
+  flex: 0 0 auto;
+  width: clamp(72px, 19vw, 108px);
+  height: clamp(72px, 19vw, 108px);
+  border-radius: clamp(17px, 4.4vw, 26px);
+  object-fit: cover;
+  border: 1px solid var(--bd);
+  background: var(--s2);
+}
+.kb-uyg-yazi { min-width: 0; }
+.kb-uyg-ad {
+  margin: 0 0 6px;
+  font-family: var(--font-baslik, var(--font-vurgu, "Wise"), "Yahoo Sans", Inter, system-ui, sans-serif);
+  font-size: clamp(23px, 6.2vw, 40px);
+  font-weight: 800;
+  line-height: 1.14;
+  letter-spacing: -.02em;
+  /* ⚠ Uzun uygulama adı dar ekranda taşıyordu */
+  overflow-wrap: anywhere;
+}
+.kb-uyg-slogan {
+  margin: 0;
+  color: var(--mu);
+  font-size: clamp(13.5px, 3.6vw, 16px);
+  line-height: 1.55;
+  max-width: 46ch;
+}
+
+/* ---- İndirme kartları ----
+   `auto-fit` + `minmax(min(…),1fr)`: 320 px'te tek sütun,
+   geniş ekranda yan yana. `min()` olmadan 210px'lik taban
+   280px'lik kapta taşıyordu. */
+/*
+ * ⚠ IZGARA DEĞİL, SARMALANAN SATIR — SEBEBİ ÖLÇÜLDÜ.
+ * Önce `repeat(auto-fit, minmax(212px,1fr))` kullanılıyordu;
+ * her kart eşit genişliğe UZUYORDU. Mağaza rozeti ~120×40 px
+ * doğal boyutlu bir görsel: 420 px'lik bir tabağın ortasında
+ * küçücük kalıyor, düğme boş bir levha gibi duruyordu.
+ * Şimdi rozet kartı kendi boyunu alıyor, yazılı kart satırı
+ * dolduruyor.
+ */
+.kb-uyg-magazalar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.kb-uyg-kart[data-bicim="rozet"] { flex: 0 0 auto; }
+.kb-uyg-kart[data-bicim="yazi"]  { flex: 1 1 212px; }
+.kb-uyg-kart {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 56px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  text-decoration: none;
+  transition: transform .16s ease;
+}
+.kb-uyg-kart:active { transform: scale(.98); }
+
+/* Yazılı kart — renkleri biz veriyoruz, ters düğme doğru */
+.kb-uyg-kart[data-bicim="yazi"] {
+  background: var(--tx);
+  color: var(--bg);
+  justify-content: flex-start;
+}
+/* Rozet kartı — görsel kendi zeminini taşıyor, NÖTR yüzey */
+.kb-uyg-kart[data-bicim="rozet"] {
+  background: var(--s1);
+  border: 1px solid var(--bd);
+  padding: 10px 14px;
+}
+/*
+ * ⚠ KOYU TEMADA TABAK BİR TON AÇILIYOR.
+ * Mağazaların verdiği rozetlerin yaygın biçimi SİYAH zemin +
+ * beyaz yazı. Koyu temada `--s1` (#161616) üstüne oturunca
+ * rozetin kendi kenarı kayboluyor, düğme "boşluk" gibi
+ * görünüyordu. `--s3` ile arada görünür bir basamak kalıyor.
+ */
+:root[data-theme="dark"] .kb-uyg-kart[data-bicim="rozet"],
+html[data-theme="dark"] .kb-uyg-kart[data-bicim="rozet"] {
+  background: var(--s3);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .kb-uyg-kart[data-bicim="rozet"] {
+    background: var(--s3);
+  }
+}
+.kb-uyg-kart[data-bicim="rozet"] img {
+  height: clamp(26px, 7vw, 34px);
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+  display: block;
+}
+.kb-uyg-kart-alt {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  opacity: .72;
+  line-height: 1.2;
+}
+.kb-uyg-kart-ad {
+  display: block;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- Ekran görüntüleri ----
+   Mobilde parmakla kayan şerit, masaüstünde sarmalanan ızgara. */
+.kb-uyg-ekranlar { min-width: 0; }
+.kb-uyg-ekranlar h2 {
+  margin: 0 0 12px;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: -.01em;
+}
+.kb-uyg-serit {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  padding-bottom: 6px;
+  /* Tam kenara kadar kayıyor: mağaza sayfalarındaki alışılmış his */
+  margin-inline: calc(var(--gut) * -1);
+  padding-inline: var(--gut);
+}
+.kb-uyg-serit > img {
+  flex: 0 0 auto;
+  /* ⚠ SABİT YÜKSEKLİK YOK.
+     Eski sürümde 188×400 px sabitti; 320 px'lik ekranda tek
+     görsel genişliğin %59'unu kaplıyor ve 400 px yükseklik
+     ekranın yarısını yiyordu. Oran sabit, ölçü ekrana bağlı. */
+  width: clamp(130px, 44vw, 196px);
+  aspect-ratio: 9 / 19.5;
+  height: auto;
+  object-fit: cover;
+  border-radius: clamp(14px, 3.6vw, 20px);
+  border: 1px solid var(--bd);
+  background: var(--s2);
+  scroll-snap-align: start;
+}
+
+/* ---- Otomatik yönlendirme şeridi ---- */
+.kb-uyg-sayac {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 14px var(--gut) 0;
+  padding: 12px 14px;
+  border: 1px solid var(--bd);
+  border-radius: 14px;
+  background: var(--s1);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.kb-uyg-sayac p { flex: 1; min-width: 170px; margin: 0; }
+.kb-uyg-sayac button {
+  flex-shrink: 0;
+  min-height: 36px;
+  padding: 0 15px;
+  border-radius: 999px;
+  background: var(--tx);
+  color: var(--bg);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+/* ---- Geniş ekran: iki sütun ---- */
+@media (min-width: 980px) {
+  .kb-uyg-govde {
+    grid-template-columns: minmax(0, 420px) minmax(0, 1fr);
+    gap: 48px;
+    padding-top: 40px;
+  }
+  .kb-uyg-sol { display: grid; gap: 26px; align-content: start; }
+  /* Masaüstünde kaydırma yerine sarmalanan ızgara: hepsi görünür */
+  .kb-uyg-serit {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    margin-inline: 0;
+    padding-inline: 0;
+  }
+}
+
+/* ---- Çok dar ekran (≤359px) ----
+   İkon ile ad yan yana sıkışıyordu; alt alta geçiyor. */
+@media (max-width: 359px) {
+  .kb-uyg-kimlik { flex-direction: column; align-items: flex-start; gap: 12px; }
+}
+
+
+/* ══════════════════════════════════════════════════════════════
+   HESAP PANELİ — DÜZEN VE MOBİL ÇUBUK
+
+   Tasarım dosyasındaki ölçülerin birebir karşılığı.
+   ══════════════════════════════════════════════════════════════ */
+
+/* ---- İki sütun ----
+   Tasarımda: esnek satır, 28 px aralık, en fazla 1200 px,
+   iç boşluk 20px 20px 130px (alttaki 130, yüzen çubuğun
+   altında içerik kalmasın diye). */
+/*
+ * ┌─ MENÜ EKRANIN SOLUNA YAKIN ⚠️ ──────────────────────────────┐
+ * │ Önce bütün düzen 1200 px'lik bir kapta ORTALANIYORDU; geniş │
+ * │ ekranda menü ekranın ortasına doğru kayıyor, solunda kocaman│
+ * │ boşluk kalıyordu.                                             │
+ * │                                                               │
+ * │ Artık kap ortalanmıyor: menü soldan 16 px'te başlıyor,       │
+ * │ kenara değmiyor. İçerik menünün yanından devam ediyor ve     │
+ * │ satırlar okunmaz uzunluğa çıkmasın diye 1180 px'te duruyor.  │
+ * └───────────────────────────────────────────────────────────────┘
+ */
+.kb-acc-duzen {
+  display: flex;
+  gap: 28px;
+  align-items: flex-start;
+  padding: 16px 24px 60px 16px;
+}
+/* ⚠ `minmax(0,…)` yerine `min-width:0`: esnek öge içeriğiyle
+     büyüyüp satırı taşırıyordu (uzun haber başlıkları). */
+.kb-acc-icerik { flex: 1; min-width: 0; max-width: 1180px; }
+
+@media (max-width: 980px) {
+  .kb-acc-duzen { padding: 4px 12px 120px; gap: 0; }
+  /* Mobilde yan menü yok; yerini üst çubuk ve alt çubuk alıyor */
+  .kb-acc-yan { display: none; }
+}
+
+/* ---- Mobil: yüzen alt çubuk + yuvarlak eylem düğmesi ---- */
+.kb-acc-altcubuk {
+  position: fixed;
+  left: 0; right: 0;
+  bottom: calc(14px + env(safe-area-inset-bottom));
+  margin-inline: auto;
+  max-width: 420px;
+  z-index: 40;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12px;
+  /*
+   * ⚠ KAPSAYICI TIKLAMA ALMIYOR.
+   * Çubuk ekranın tamamı kadar geniş bir şerit; `auto` kalsaydı
+   * çubuğun SAĞINDAKİ ve SOLUNDAKİ boşluk da tıklamayı yutar,
+   * altındaki karta ulaşılamazdı. Yalnızca çocuklar alıyor.
+   */
+  pointer-events: none;
+}
+.kb-acc-altcubuk nav {
+  pointer-events: auto;
+  flex: 1;
+  max-width: 330px;
+  height: 62px;
+  border-radius: 31px;
+  padding: 4px;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  position: relative;
+  background: var(--h-cam);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid var(--h-camB);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .14), inset 0 1px 0 var(--h-camHi);
+}
+.kb-acc-altcubuk nav > a {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  border-radius: 27px;
+  color: var(--h-tx2);
+  font-size: 10px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.kb-acc-altcubuk nav > a span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/*
+ * ⚠ SEÇİLİ YÜZEY, KAYAN BİR ŞERİT DEĞİL MADDENİN KENDİSİNDE.
+ * Tasarımda `translateX(n*100%)` ile kayan tek bir şerit var;
+ * orada sekme sayısı sabit (4). Burada sekme sayısı role göre
+ * DEĞİŞİYOR (yazarda "Haberlerim" ekleniyor), yüzde hesabı
+ * kayardı. Görünüm aynı, hesap güvenli.
+ */
+.kb-acc-altcubuk nav > a[aria-current="page"] {
+  background: var(--h-soluk);
+  color: var(--h-tx);
+}
+/* 30k: alt çubuktaki "Haber ekle" (+) düğmesi kaldırıldı — sitede yazar hareketi yok */
+
+/*
+ * ┌─ GİZLEME KURALI TANIMDAN SONRA ⚠️ ─────────────────────────┐
+ * │ ÖLÇÜLEN SORUN: 1440 px'te mobil alt çubuk ekranın ortasında│
+ * │ duruyordu (ekran görüntüsüyle yakalandı).                  │
+ * │                                                              │
+ * │ Sebep: `@media (min-width:981px){ ...{display:none} }`      │
+ * │ kuralı, `.kb-acc-altcubuk{display:flex}` tanımından ÖNCE   │
+ * │ yazılmıştı. Medya sorgusu ÖZGÜLLÜK EKLEMİYOR; eşit         │
+ * │ özgüllükte SONRAKİ kural kazanıyor, yani `flex` eziyordu.  │
+ * │                                                              │
+ * │ ⚠ Bu blok her zaman alt çubuk tanımlarının ALTINDA kalacak.│
+ * └──────────────────────────────────────────────────────────────┘
+ */
+@media (min-width: 981px) {
+  .kb-acc-altcubuk { display: none; }
+}
+
+/* ---- Tasarımdaki beyaz içerik kartı ---- */
+.kb-acc-kart {
+  background: var(--h-kart);
+  border-radius: 22px;
+  box-shadow: var(--h-golge);
+  overflow: hidden;
+}
+/* Satır arası saç teli ayraç — kenarlık değil, ilk satırda yok */
+.kb-acc-kart > * + * { border-top: 1px solid var(--h-sep); }
+
+/* ---- Kart içi satır (haber / kaydedilen / yorum) ------------
+   Tasarımdaki ölçüler: 14/16 iç boşluk, 14 aralık, 76 px kapak,
+   17/600 başlık, 13 px künye. */
+.kb-acc-satir {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 14px 16px;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+.kb-acc-satir-kapak {
+  width: 76px; height: 76px;
+  flex-shrink: 0;
+  border-radius: 14px;
+  background: var(--h-dolgu);
+  overflow: hidden;
+}
+.kb-acc-satir-kapak img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.kb-acc-satir-orta {
+  flex: 1; min-width: 0;
+  display: flex; flex-direction: column; gap: 4px;
+}
+.kb-acc-kunye {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  font-size: 13px; color: var(--h-tx2);
+}
+.kb-acc-kunye > span { white-space: nowrap; }
+.kb-acc-satir h3 {
+  margin: 0;
+  font-size: 17px; font-weight: 600; line-height: 1.3;
+  letter-spacing: -.02em;
+  /* ⚠ Uzun başlık 320 px'te taşıyordu */
+  overflow-wrap: anywhere;
+}
+.kb-acc-olcu {
+  display: flex; gap: 14px; flex-wrap: wrap;
+  font-size: 13px; color: var(--h-tx3);
+}
+.kb-acc-olcu > span { display: flex; align-items: center; gap: 4px; }
+
+/* Durum rozeti — tasarımdaki renkli hap */
+.kb-acc-rozet {
+  font-size: 12px; font-weight: 600;
+  padding: 2px 8px; border-radius: 8px;
+  white-space: nowrap;
+  background: var(--h-dolgu); color: var(--h-tx2);
+}
+.kb-acc-rozet[data-durum="published"] {
+  background: color-mix(in srgb, var(--h-yesil) 15%, transparent); color: var(--h-yesil);
+}
+.kb-acc-rozet[data-durum="pending_review"] {
+  background: color-mix(in srgb, var(--h-turuncu) 15%, transparent); color: var(--h-turuncu);
+}
+.kb-acc-rozet[data-durum="rejected"] {
+  background: color-mix(in srgb, var(--h-kirmizi) 12%, transparent); color: var(--h-kirmizi);
+}
+
+/* Yuvarlak eylem düğmeleri — 38 px, tasarımdaki gibi */
+.kb-acc-eylemler { display: flex; gap: 6px; flex-shrink: 0; }
+.kb-acc-yuvarlak {
+  width: 38px; height: 38px;
+  border: 0; border-radius: 50%;
+  background: var(--h-dolgu);
+  color: var(--h-tx);
+  display: flex; align-items: center; justify-content: center;
+  transition: transform .12s, background .15s;
+}
+.kb-acc-yuvarlak:active { transform: scale(.92); }
+.kb-acc-yuvarlak[data-tehlike] {
+  background: color-mix(in srgb, var(--h-kirmizi) 10%, transparent);
+  color: var(--h-kirmizi);
+}
+@media (hover: hover) {
+  .kb-acc-yuvarlak:hover { background: var(--h-dolgu2); }
+}
+
+/*
+ * ⚠ DAR EKRANDA EYLEMLER ALT SATIRA GEÇİYOR.
+ * 390 px'te 76 px kapak + metin + dört düğme aynı satıra
+ * sığmıyor, başlık tek harfe iniyordu. Satır sarmalanıyor ve
+ * düğmeler metnin altına, sağa yaslı geçiyor.
+ */
+@media (max-width: 560px) {
+  .kb-acc-satir { flex-wrap: wrap; }
+  .kb-acc-satir-orta { flex-basis: calc(100% - 90px); }
+  .kb-acc-eylemler {
+    flex-basis: 100%;
+    justify-content: flex-end;
+  }
+  /*
+   * ┌─ TEK DÜĞME SATIRI BÖLMÜYOR ⚠️ ─────────────────────────────┐
+   * │ İlk hâlinde her satırda eylemler alt satıra geçiyordu;    │
+   * │ kaydedilenler listesinde TEK bir yer imi düğmesi var ve   │
+   * │ o bile aşağı inince satır 150 px boyunda, ortası kocaman  │
+   * │ boş bir kutuya dönüşüyordu (ekran görüntüsüyle yakalandı).│
+   * │                                                              │
+   * │ ⚠ İLK DÜZELTME İŞE YARAMADI, SEBEBİ ÖLÇÜLDÜ:              │
+   * │   Düğmenin kendi `flex-basis`ini `auto` yapmak yetmiyor.  │
+   * │   Orta sütunun tabanı `calc(100% - 90px)`; kapak + aralık │
+   * │   ile birlikte satırı TAM dolduruyor, düğmeye yer         │
+   * │   kalmıyor ve yine sarmalanıyordu. Karar SATIR            │
+   * │   düzeyinde verilmeli.                                      │
+   * └──────────────────────────────────────────────────────────────┘
+   */
+  .kb-acc-satir:has(.kb-acc-eylemler > :only-child) { flex-wrap: nowrap; }
+  .kb-acc-satir:has(.kb-acc-eylemler > :only-child) .kb-acc-satir-orta {
+    flex-basis: auto;
+  }
+  .kb-acc-satir:has(.kb-acc-eylemler > :only-child) .kb-acc-eylemler {
+    flex-basis: auto;
+  }
+
+  /*
+   * ⚠ BAŞLIKTAKİ BİRİNCİL EYLEM MOBİLDE GİZLİ.
+   * Alttaki yüzen yuvarlak düğme aynı işi görüyor; ikisi birden
+   * ekranda olunca "Yeni haber" iki kez görünüyordu.
+   */
+  .kb-acc-ustbaslik .kb-acc-eylem { display: none; }
+}
+
+/* ---- Profil kartı -------------------------------------------
+   Tasarımda kapak fotoğrafı YOK: sade beyaz kart, ortada büyük
+   yuvarlak avatar, altında ad ve künye.
+
+   ⚠ KAPAK ÖZELLİĞİ SİLİNMEDİ. Yazar sayfasında (/yazar/...)
+     kullanılıyor; yükleme düğmesi kartın içinde küçük bir
+     ikincil düğme olarak duruyor. Tasarımdaki düzeni bozan şey
+     3:1'lik kapak ŞERİDİYDİ, özelliğin kendisi değil. */
+.kb-acc-profil {
+  padding: 28px 20px 22px;
+  text-align: center;
+}
+.kb-acc-profil-avatar {
+  position: relative;
+  width: 112px; height: 112px;
+  margin-inline: auto;
+  border-radius: 50%;
+  background: var(--h-vurgu);
+  color: var(--h-vurguUz);
+  display: grid; place-items: center;
+  font-size: 38px; font-weight: 600; letter-spacing: -.02em;
+  overflow: visible;
+}
+.kb-acc-profil-avatar > img {
+  width: 100%; height: 100%; border-radius: 50%; object-fit: cover;
+}
+/* Kırmızı fotoğraf rozeti — tasarımdaki gibi sağ altta */
+.kb-acc-profil-rozet {
+  position: absolute;
+  inset-inline-end: 2px; bottom: 2px;
+  width: 30px; height: 30px;
+  border-radius: 50%;
+  background: var(--h-kirmizi);
+  color: #fff;
+  border: 3px solid var(--h-kart);
+  display: grid; place-items: center;
+}
+.kb-acc-profil h2 {
+  margin: 14px 0 0;
+  font-size: 24px; font-weight: 700; letter-spacing: -.02em;
+  overflow-wrap: anywhere;
+}
+.kb-acc-profil-kunye {
+  display: flex; flex-wrap: wrap;
+  align-items: center; justify-content: center;
+  gap: 6px 10px;
+  margin-top: 6px;
+  font-size: 14px; color: var(--h-tx2);
+}
+.kb-acc-profil-kunye > span { display: inline-flex; align-items: center; gap: 4px; }
+.kb-acc-rol {
+  display: inline-block;
+  margin-top: 10px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--h-dolgu);
+  color: var(--h-tx);
+  font-size: 13px; font-weight: 600;
+}
+
+/* Sayaç kutuları */
+.kb-acc-sayaclar {
+  display: grid;
+  gap: 12px;
+  /* ⚠ `min()` olmadan 320 px'te taban genişlik kabı taşırıyordu */
+  grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr));
+  margin-top: 20px;
+}
+
+/*
+ * ┌─ SAYAÇLAR KENARA YAPIŞMIYOR ⚠️ ────────────────────────────┐
+ * │ Üç kutu (Kaydettiklerim / Beğendiklerim / Yorumlarım)      │
+ * │ kartın soluna, sağına ve altına BİTİŞİK duruyordu: kutunun │
+ * │ kenarı kartın kenarıyla aynı çizgideydi, nefes alacak yer  │
+ * │ yoktu.                                                       │
+ * │ Artık üç yönden de boşluk var ve kutular kartın İÇİNDE     │
+ * │ duruyor gibi okunuyor.                                       │
+ * └──────────────────────────────────────────────────────────────┘
+ */
+.kb-acc-profil-alt {
+  padding: 0 16px 16px;
+}
+.kb-acc-profil-alt > .kb-acc-sayaclar { margin-top: 16px; }
+
+@media (max-width: 560px) {
+  .kb-acc-profil-alt { padding: 0 12px 12px; }
+}
+/*
+ * ┌─ SAYAÇ KUTULARININ İÇİ ⚠️ ──────────────────────────────────┐
+ * │ ÖLÇÜLEN HÂL (1440 px masaüstü):                             │
+ * │   kutu = 352×72 px   dolgu = 14px 10px   hiza = start       │
+ * │                                                              │
+ * │ Üç sorun birdenydi:                                          │
+ * │  1. Yan dolgu 10 px — "1" ve "Kaydettiklerim" kutunun       │
+ * │     kenarına yapışıyordu.                                    │
+ * │  2. Yazılar sola yaslıydı; 352 px'lik bir kutuda sayı sol   │
+ * │     köşede tek başına kalıyordu.                             │
+ * │  3. Kutu 352 px — kartın üçte biri. Üç sayı için fazla.     │
+ * │                                                              │
+ * │ ⚠ GENİŞLİK SINIRI YALNIZCA PROFİL KARTINDA (`>` seçici).    │
+ * │   `.kb-acc-sayaclar` başka yerlerde de kullanılıyor; genel  │
+ * │   kurala tavan koymak onları da daraltırdı.                 │
+ * └──────────────────────────────────────────────────────────────┘
+ */
+.kb-acc-sayac {
+  background: var(--h-dolgu);
+  border-radius: 16px;
+  padding: 16px 18px;
+  min-width: 0;
+  text-align: center;
+}
+.kb-acc-sayac b {
+  display: block;
+  font-size: 22px; font-weight: 700; letter-spacing: -.02em;
+}
+.kb-acc-sayac span {
+  display: block;
+  margin-top: 3px;
+  font-size: 13px; color: var(--h-tx2);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+/*
+ * Masaüstünde üç kutu daralıp ORTALANIYOR. 560 px altında
+ * eski esnek ızgara duruyor: orada kutular zaten iki sütuna
+ * düşüyor ve tavan koymak satırı ortadan bölerdi.
+ */
+@media (min-width: 561px) {
+  .kb-acc-profil-alt > .kb-acc-sayaclar {
+    grid-template-columns: repeat(3, minmax(0, 186px));
+    justify-content: center;
+  }
+}
+
+/*
+ * ┌─ DAR EKRANDA 2 + 1, TEK BAŞINA KALAN YOK ⚠️ ───────────────┐
+ * │ 390 px'te esnek ızgara iki sütuna düşüyor ve ÜÇÜNCÜ kutu   │
+ * │ alt satırda sol başına kalıyordu (ölçüldü) — sağı boş,     │
+ * │ dengesiz bir blok.                                           │
+ * │                                                              │
+ * │ Üç eşit sütun ÇÖZÜM DEĞİL: 390 px'te sütun 106 px'e        │
+ * │ düşüyor, 18 px dolgudan sonra 70 px yazı yeri kalıyor ve    │
+ * │ "Beğendiklerim" (13 px ≈ 93 px) üç noktayla kesiliyor.     │
+ * │                                                              │
+ * │ Tek kalan kutu satırın TAMAMINI alıyor: simetrik duruyor,   │
+ * │ etiket de tam sığıyor.                                       │
+ * │ ⚠ `:nth-child(odd)` koşulu şart: sayaç sayısı çift olursa  │
+ * │   (ileride dördüncü eklenirse) 2×2 ızgara bozulmasın.      │
+ * └──────────────────────────────────────────────────────────────┘
+ */
+@media (max-width: 560px) {
+  .kb-acc-profil-alt > .kb-acc-sayaclar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .kb-acc-profil-alt > .kb-acc-sayaclar > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ---- Kısayol listesi (profil altındaki bağlantı kartı) ---- */
+.kb-acc-kisayol {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 13px 16px;
+  color: inherit;
+  text-decoration: none;
+  min-width: 0;
+}
+.kb-acc-kisayol-ikon {
+  width: 34px; height: 34px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--h-dolgu);
+  display: grid; place-items: center;
+}
+.kb-acc-kisayol-ad {
+  flex: 1; min-width: 0;
+  font-size: 16px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.kb-acc-kisayol-sayi { font-size: 14px; color: var(--h-tx3); flex-shrink: 0; }
+.kb-acc-kisayol-ok { color: var(--h-tx3); display: flex; flex-shrink: 0; }
+@media (hover: hover) {
+  .kb-acc-kisayol:hover { background: var(--h-dolgu); }
+}
+
+/* ---- Bölüm başlığı (kartların üstündeki küçük yazı) ---- */
+.kb-acc-altbaslik {
+  margin: 24px 4px 12px;
+  font-size: 17px; font-weight: 700; letter-spacing: -.02em;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   ÖZGÜLLÜK DÜZELTMESİ — PANELDEKİ `button` ÖGELERİ
+
+   ┌─ ÖLÇÜLEN SORUN ⚠️ ──────────────────────────────────────────┐
+   │ Profil avatarı YUVARLAK değil, köşeleri yuvarlatılmış bir  │
+   │ KARE çıkıyordu (ekran görüntüsüyle yakalandı).             │
+   │                                                              │
+   │ Sebep özgüllük: yukarıda                                    │
+   │     .kb-acc button { border-radius: 14px; font-weight:700;  │
+   │                      gap: 7px; justify-content: center; }   │
+   │ diye bir kural var. Özgüllüğü 0-1-1.                        │
+   │ Benim `.kb-acc-profil-avatar` kuralım 0-1-0 — DAHA DÜŞÜK,  │
+   │ üstelik dosyada daha sonra gelmesi işe yaramıyor çünkü     │
+   │ özgüllük sıradan önce geliyor.                              │
+   │                                                              │
+   │ Yalnızca `button` olarak çizilen ögeler etkileniyordu;      │
+   │ `<a>` olanlar (menü maddeleri, yüzen düğme) zaten doğruydu. │
+   │ Bu yüzden hata sayfanın bazı yerlerinde görünüp bazı        │
+   │ yerlerinde görünmüyordu.                                     │
+   │                                                              │
+   │ ⚠ ÇÖZÜM: aynı ögelere `.kb-acc` ön ekiyle 0-2-0 özgüllük.  │
+   │   Yeni bir yuvarlak düğme eklerken bu bloğa da eklenecek.  │
+   └──────────────────────────────────────────────────────────────┘
+   ══════════════════════════════════════════════════════════════ */
+.kb-acc .kb-acc-profil-avatar {
+  border-radius: 50%;
+  gap: 0;
+  font-weight: 600;
+}
+.kb-acc .kb-acc-yuvarlak {
+  border-radius: 50%;
+  gap: 0;
+}
+/* Menü maddesi `button` olarak da çiziliyor (çıkış yap) */
+.kb-acc button.kb-acc-md {
+  gap: 12px;
+  justify-content: flex-start;
+  font-weight: 400;
+  border-radius: 14px;
+  width: 100%;
+}
+.kb-acc button.kb-acc-md[data-tehlike] { font-weight: 600; }
+.kb-acc .kb-acc-eylem { border-radius: 22px; gap: 6px; font-weight: 600; }
+.kb-acc .kb-acc-rol { font-weight: 600; }
+
+/* ══════════════════════════════════════════════════════════════
+   HABER EDİTÖRÜ — YAPIŞKAN EYLEM ŞERİDİ
+
+   ┌─ NEDEN YAPIŞKAN ⚠️ ─────────────────────────────────────────┐
+   │ "Geri" ve "Onaya gönder" sayfanın EN ALTINDAYDI. Uzun bir  │
+   │ haberde editörde en sık basılan düğme, ulaşması en zor     │
+   │ düğmeydi: yazar her kaydetmek istediğinde sonuna iniyordu. │
+   │                                                              │
+   │ Şerit başlığın hizasında, sağa yaslı; kaydırma boyunca     │
+   │ ekranın sağ üstünde duruyor.                                │
+   └──────────────────────────────────────────────────────────────┘
+
+   Cam görünüm panelin geri kalanıyla aynı değişkenlerden
+   besleniyor (`--h-cam`, `--h-camB`, `--h-camHi`); ayrı bir
+   renk tanımlanmadı ki koyu temada da kendiliğinden uysun.
+   ══════════════════════════════════════════════════════════════ */
+.kb-editor-ust {
+  position: sticky;
+  top: 8px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+  padding: 10px 10px 10px 18px;
+  border-radius: 22px;
+  background: var(--h-cam);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid var(--h-camB);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, .10), inset 0 1px 0 var(--h-camHi);
+}
+.kb-editor-ust h1 {
+  margin: 0;
+  min-width: 0;
+  font-size: clamp(20px, 3.4vw, 26px);
+  font-weight: 700;
+  letter-spacing: -.02em;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.kb-editor-eylem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  margin-inline-start: auto;
+}
+/* İkincil düğme — birincilin yanında ağırlık yapmasın */
+.kb-acc .kb-editor-geri {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 22px;
+  background: var(--h-dolgu);
+  color: var(--h-tx);
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background .15s, transform .12s;
+}
+.kb-acc .kb-editor-geri:active { transform: scale(.97); }
+@media (hover: hover) {
+  .kb-acc .kb-editor-geri:hover { background: var(--h-dolgu2); }
+}
+
+/*
+ * ⚠ MOBİLDE `top` DAHA AŞAĞIDA.
+ * Panelin kendi cam üst çubuğu 52 px + 10 px boşluk kaplıyor;
+ * `top: 8px` ile şerit onun ALTINA kayıp yarısı görünmez
+ * oluyordu. 70 px, çubuğun hemen altına denk geliyor.
+ */
+@media (max-width: 980px) {
+  /*
+   * ⚠ `top` PANELİN ÜST ÇUBUĞUNA BAĞLI.
+   * Cam üst çubuk varsa (52px + 10px boşluk) şerit onun altına
+   * oturmalı; yoksa doğrudan ekranın tepesine. Editör
+   * sayfalarında üst çubuk basılmıyor (`ustCubuk={false}`),
+   * bu yüzden iki durum ayrı yazılı — tek sabit değer
+   * kullanılsaydı biri ya çubuğun altında kaybolur ya da
+   * ortada 62 px boşluk bırakırdı.
+   */
+  .kb-acc[data-ustcubuk="1"] .kb-editor-ust { top: 70px; }
+  .kb-acc[data-ustcubuk="0"] .kb-editor-ust { top: 8px; }
+  .kb-editor-ust { padding: 10px 10px 10px 14px; }
+  /*
+   * ┌─ MOBİLDE BAŞLIK GİZLİ ⚠️ ──────────────────────────────────┐
+   * │ Çubukta "Yeni haber" / "Haberi düzenle" başlığı kendi     │
+   * │ satırına geçiyordu; dar ekranda o satır çubuğu iki kata   │
+   * │ çıkarıyor ve formdan yer çalıyordu. Zaten hangi ekranda   │
+   * │ olduğun düğmelerden belli ([Onaya gönder] yalnızca        │
+   * │ editörde var).                                              │
+   * │                                                              │
+   * │ ⚠ `display:none` DEĞİL, erişilebilir gizleme:              │
+   * │   başlık ekran okuyucuda duruyor (sayfanın `h1`i o),      │
+   * │   yalnızca GÖRSEL olarak kaldırılıyor. `display:none`     │
+   * │   olsaydı sayfa başlıksız kalırdı.                         │
+   * └──────────────────────────────────────────────────────────────┘
+   */
+  .kb-editor-ust h1 {
+    position: absolute;
+    width: 1px; height: 1px;
+    padding: 0; margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+  .kb-editor-eylem { flex-basis: 100%; }
+  /* Dar ekranda birincil düğme satırı doldursun, kolay basılsın */
+  .kb-editor-eylem .kb-acc-eylem { flex: 1; justify-content: center; }
+}
+
+/* ---- Profil kartındaki kapak şeridi --------------------------
+   Kart: kapak şeridi (3:1) → üstüne binen avatar → ad, künye.
+   Eski düzenin aynısı; kapak kimlik bloğunun ARKA PLANI. */
+.kb-acc-profil-kart { overflow: hidden; }
+
+/*
+ * ┌─ KAPAK, KİMLİK BLOĞUNUN ARKA PLANI ⚠️ ─────────────────────┐
+ * │ İstenen: "Hatice Çiçek / @haticecicek · İstanbul · …       │
+ * │ tarihinde katıldı / Yazar" bloğu kapağın ALTINDA değil,    │
+ * │ kapağın ÜSTÜNDE dursun; kapak o bloğun arka planı olsun    │
+ * │ (eski tasarımdaki gibi).                                    │
+ * │                                                              │
+ * │ Önceki hâlinde kapak 3:1 bir ŞERİTTİ ve kimlik bloğu       │
+ * │ şeridin altında düz zeminde kalıyordu.                      │
+ * │                                                              │
+ * │ Artık ikisi `.kb-acc-profil-ust` içinde: kapak              │
+ * │ `position:absolute` ile kabı dolduruyor, kimlik bloğu       │
+ * │ üstünde. Okunabilirlik için kapağın üstüne koyu bir perde   │
+ * │ (`::after`) seriliyor; kapak YOKSA perde de yok, metin      │
+ * │ normal renginde kalıyor.                                     │
+ * │                                                              │
+ * │ ⚠ Kapak yine bir DÜĞME: tıklanınca fotoğraf tabakası açılır.│
+ * │   Kimlik bloğu üstünde durduğu için ona `pointer-events`    │
+ * │   verilmiyor; yalnızca avatar ve rozet tıklanabilir.        │
+ * └──────────────────────────────────────────────────────────────┘
+ */
+.kb-acc-profil-kart {
+  position: relative;
+  isolation: isolate;
+}
+/*
+ * ┌─ KAPAK YOKKEN GRİ İKİ KEZ BOYANIYORDU ⚠️ ──────────────────┐
+ * │ ÖLÇÜM: aynı gradyan HEM kartta hem de üstündeki `.kb-acc-  │
+ * │ kapak` düğmesinde tanımlıydı; ikisi `inset: 0` ile tam     │
+ * │ üst üste biniyordu. Yarı saydam iki katman çarpılınca      │
+ * │ .12 → .2256, .2 → .36 oluyor. Çıktıdaki piksel (açık tema, │
+ * │ beyaz sayfa üstünde):                                        │
+ * │   sol üst rgb(215,217,225) … orta rgb(199,196,203)          │
+ * │ Yani kart beyazdan 40–59 basamak koyu: "çok fazla grimsi". │
+ * │                                                              │
+ * │ ⚠ ÇÖZÜM TEK KATMAN: kapak düğmesi kapak YOKKEN hiçbir şey  │
+ * │   boyamıyor, dolguyu kart taşıyor. Kapak VARKEN düğme      │
+ * │   görseli çizdiği için kuralı olduğu gibi kalıyor.         │
+ * │                                                              │
+ * │ ⚠ AYRI DEĞİŞKEN (`--h-kapaksiz`), `--h-dolgu` DEĞİL:       │
+ * │   `--h-dolgu` düğmelerde, etiketlerde ve sayaç kutularında │
+ * │   da kullanılıyor; onu açmak panelin her yerini soldurur.  │
+ * └──────────────────────────────────────────────────────────────┘
+ */
+/*
+ * ⚠ ÜÇÜNCÜ KATMAN: `background` KISAYOLU KART YÜZEYİNİ SİLİYORDU.
+ * `.kb-acc-kart` zemini `var(--h-kart)` (açık temada BEYAZ). Buradaki
+ * kısayol onun yerine geçiyor, yani gradyan beyazın değil, altındaki
+ * panel zemininin (`--h-bg`, #f2f2f7) üstüne biniyordu. Sonuç: kapaksız
+ * kart panelden DAHA KOYU çıkıyordu — açık temada bir kartın tam tersi.
+ * Ölçüm: panel 242, kart 215.
+ * Artık renk katmanı da yazılıyor (`…, var(--h-kart)`): gradyan beyaz
+ * yüzeyin ÜSTÜNDE ince bir ton, kart yine panelden açık.
+ */
+.kb-acc-profil-kart:not([data-kapak]) {
+  background:
+    linear-gradient(135deg, var(--h-kapaksiz), var(--h-kapaksiz2)),
+    var(--h-kart);
+}
+.kb-acc-profil-kart:not([data-kapak]) > .kb-acc-kapak {
+  background: transparent;
+}
+
+/*
+ * Kimlik bloğu kapağın ÜSTÜNDE. `z-index: 2` perdenin
+ * (`::after`, z-index 1) ve kapağın (z-index 0) üstüne alıyor.
+ */
+.kb-acc-profil-ust {
+  position: relative;
+  z-index: 2;
+  background: transparent;
+  /* Avatarın şeride binmesi gerekmiyor: artık hepsi aynı alanda */
+  padding-top: 34px;
+}
+
+/* Sayaçlar da perdenin üstünde kalsın */
+.kb-acc-profil-alt { position: relative; z-index: 2; }
+
+/* Kapak varsa metin beyaz; yoksa olağan renkler */
+.kb-acc-profil-kart[data-kapak] .kb-acc-profil h2,
+.kb-acc-profil-kart[data-kapak] .kb-acc-profil-kunye {
+  color: #fff;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, .45);
+}
+.kb-acc-profil-kart[data-kapak] .kb-acc-rol {
+  background: rgba(255, 255, 255, .22);
+  color: #fff;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+/* Okunabilirlik perdesi — yalnızca kapak varken */
+.kb-acc-profil-kart[data-kapak]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(
+    180deg,
+    rgba(0, 0, 0, .28) 0%,
+    rgba(0, 0, 0, .46) 55%,
+    rgba(0, 0, 0, .62) 100%);
+  pointer-events: none;
+}
+
+.kb-acc .kb-acc-kapak {
+  /* ⚠ MUTLAK: kabın tamamını kaplıyor, şerit değil */
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  background: linear-gradient(135deg, var(--h-dolgu), var(--h-dolgu2));
+  overflow: hidden;
+  padding: 0;
+  transition: opacity .15s;
+}
+
+/*
+ * ┌─ KAPAK SAYAÇLARI DA KAPSIYOR ⚠️ ───────────────────────────┐
+ * │ Kapak yalnızca kimlik bloğunun (ad, künye, rol) arkasına   │
+ * │ seriliyordu; üç sayaç kutusu kartın düz zemininde          │
+ * │ kalıyordu, yani görsel kartın ortasında kesiliyordu.       │
+ * │ İstenen: `kb-acc-profil-kart`ın TAMAMINI kaplasın —        │
+ * │ sayaçlar dâhil.                                             │
+ * │                                                              │
+ * │ Çözüm: kapak artık KARTIN kendi arka planı                 │
+ * │ (`.kb-acc-profil-kart`), üstteki blok değil. Sayaç kutuları│
+ * │ görselin üstünde yarı saydam cam olarak duruyor.           │
+ * └──────────────────────────────────────────────────────────────┘
+ */
+.kb-acc-profil-alt { background: transparent; }
+
+/* Kapak varken sayaç kutuları cam görünümünde */
+.kb-acc-profil-kart[data-kapak] .kb-acc-sayac {
+  background: rgba(255, 255, 255, .16);
+  border-color: rgba(255, 255, 255, .26);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+.kb-acc-profil-kart[data-kapak] .kb-acc-sayac b,
+.kb-acc-profil-kart[data-kapak] .kb-acc-sayac span {
+  color: #fff;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, .4);
+}
+.kb-acc .kb-acc-kapak:active { opacity: .92; }
+.kb-acc-kapak > img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/*
+ * ⚠ `.kb-acc-kapak-bos` KALDIRILDI.
+ * Kapak yokken sol üstte "KAPAK FOTOĞRAFI" yazan yer tutucuydu.
+ * İşaretlemeden çıkarıldı (bkz. `ProfileSection.tsx`); kuralı
+ * burada bırakmak ölü CSS olurdu. Yönlendirmeyi sağ üstteki
+ * kamera rozeti yapıyor.
+ */
+/*
+ * ┌─ ROZET AYRI BİR DÜĞME ⚠️ ──────────────────────────────────┐
+ * │ Kapak düğmesinin İÇİNDEYDİ. Kapak `z-index: 0`'da, kimlik  │
+ * │ bloğu ve sayaçlar `z-index: 2`'de bütün kartı kapladığı     │
+ * │ için tıklama kapağa HİÇ ULAŞMIYORDU: rozete basınca        │
+ * │ hiçbir şey olmuyordu (ölçüldü).                             │
+ * │                                                              │
+ * │ Artık kendi düğmesi ve `z-index: 3` — üstteki her şeyin    │
+ * │ üzerinde, her durumda basılabilir.                          │
+ * │ ⚠ Rozeti kapak düğmesinin içine geri TAŞIMA.               │
+ * └──────────────────────────────────────────────────────────────┘
+ */
+.kb-acc-kapak-rozet {
+  position: absolute;
+  inset-inline-end: 12px; top: 12px;
+  z-index: 3;
+  width: 36px; height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, .5);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  display: grid; place-items: center;
+  cursor: pointer;
+  transition: background .15s;
+}
+/*
+ * ⚠ `.kb-acc button` (0-1-1) bu kuraldan (0-1-0) DAHA GÜÇLÜ.
+ * Panel içindeki genel düğme kuralı rozetin zeminini ve
+ * köşe yuvarlaklığını eziyordu; `.kb-acc` öneki eklenerek
+ * eşitleniyor.
+ */
+.kb-acc .kb-acc-kapak-rozet {
+  width: 36px; height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, .5);
+}
+.kb-acc-kapak-rozet:hover { background: rgba(0, 0, 0, .68); }
+.kb-acc-kapak-rozet:active { transform: scale(.94); }
+
+/*
+ * ⚠ AVATAR ŞERİDİN ÜSTÜNE BİNİYOR.
+ * Negatif üst boşluk kadar yukarı çıkıyor; çevresindeki kalın
+ * çerçeve kartın zemini, böylece şeritten ayrılıyor.
+ */
+/*
+ * ⚠ NEGATİF ÜST BOŞLUK KALDIRILDI.
+ * Avatar, şeridin alt kenarına binsin diye -56px ile yukarı
+ * çekiliyordu. Kapak artık şerit değil, bloğun tamamının arka
+ * planı; avatar da onun İÇİNDE duruyor, binmesi gereken bir
+ * kenar yok. Çerçeve rengi de kart yerine yarı saydam beyaz:
+ * görselin üstünde kart rengi bir halka yama gibi duruyordu.
+ */
+.kb-acc-profil-kart .kb-acc-profil-avatar {
+  margin-top: 0;
+  border: 4px solid rgba(255, 255, 255, .55);
+  box-sizing: content-box;
+  width: 102px; height: 102px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, .28);
+}
+.kb-acc-profil-kart:not([data-kapak]) .kb-acc-profil-avatar {
+  border-color: var(--h-kart);
+  box-shadow: none;
+}
+
+
+/* ---- Toast konumu ------------------------------------------
+   Taban: ekranın altından 16 px + güvenli alan.
+
+   ⚠ HESAP PANELİNDE ALT ÇUBUK VAR.
+   Panelin yüzen çubuğu (62 px + 14 px boşluk) ekranın altında
+   duruyor; toast olduğu yerde kalınca TAM ONUN ALTINDA, yarısı
+   görünmez hâlde çıkıyordu.
+
+   ⚠ `:has` KÖK ÖGEDE KULLANILIYOR. Toast `document.body`ye
+     portal ediliyor, panelin içinde değil — normal bir torun
+     seçicisi onu yakalayamıyor.
+
+   ⚠ MASAÜSTÜNDE ALT ÇUBUK `display:none` AMA DOM'DA DURUYOR,
+     yani `:has` orada da eşleşiyor. Geri alma kuralı şart. */
+.kb-toast-kap {
+  padding: 0 16px calc(16px + env(safe-area-inset-bottom));
+}
+html:has(.kb-acc-altcubuk) .kb-toast-kap {
+  padding-bottom: calc(92px + env(safe-area-inset-bottom));
+}
+@media (min-width: 981px) {
+  html:has(.kb-acc-altcubuk) .kb-toast-kap {
+    padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  }
+}
+
+/* ---- Panele giriş --------------------------------------------
+   Siteden /hesabim'a geçerken ekranın tamamı (zemin, başlık,
+   kenar çubuğu) tek karede değişiyor ve sıçrama gibi duruyordu.
+   Kısa bir belirme bunu yumuşatıyor; 180 ms, bekletmeyecek kadar
+   kısa.
+
+   ┌─ YALNIZCA `opacity` ⚠️ ─────────────────────────────────────┐
+   │ `transform` KULLANILMIYOR. Dönüşüm uygulanan bir öge,       │
+   │ içindeki `position: fixed` ve `sticky` ögeler için yeni bir │
+   │ kapsayıcı blok yaratıyor: animasyon boyunca yüzen alt çubuk │
+   │ ve yapışkan yan menü yerinden oynardı.                       │
+   │ `opacity` yığın bağlamı yaratıyor ama kapsayıcı blok        │
+   │ yaratmıyor — bu yüzden güvenli.                              │
+   └──────────────────────────────────────────────────────────────┘ */
+.kb-acc { animation: kb-acc-gir .18s ease-out both; }
+@keyframes kb-acc-gir {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kb-acc { animation: none; }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   HABER EDİTÖRÜ — PANELDEKİ GİBİ (yama 276)
+
+   Medya mozaiği (kapak büyük kutuda, galeri yanında), sürükle-bırak
+   yükleme, sürükleyerek sıralama, dokununca tam ekran; altında tek
+   metin kartı: başlık, özet, gövde. Paragraflar ayrı kutularda
+   DEĞİL — tek alan, boş satır paragrafı ayırıyor.
+
+   ⚠ Yönler `inset-inline-*` ile: Arapçada kendiliğinden ters döner.
+   ══════════════════════════════════════════════════════════════ */
+.kb-medya {
+  position: relative;
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 18px;
+  background: var(--s1);
+  border: 1px solid var(--bd);
+  transition: border-color .15s, background .15s;
+}
+.kb-medya[data-surukle="1"] { border-color: var(--ac2); border-style: dashed; background: color-mix(in srgb, var(--ac2) 6%, var(--s1)); }
+/*
+ * ┌─ MOZAİK (yama 276) — paneldekiyle aynı yerleşim ⚠️ ─────────────┐
+ * │ 1 kutu tam genişlik; 2: büyük + küçük; 3: kapak solda iki satır; │
+ * │ 4+: kapak sol üstte geniş, sağda iki, altta kalanlar eşit.       │
+ * │ Kutu yerleri bileşende (`yer`), şablon burada (`data-k`).        │
+ * └──────────────────────────────────────────────────────────────────┘
+ */
+.kb-mozaik {
+  display: grid; gap: 6px; width: 100%;
+  border-radius: 20px; overflow: hidden;
+  aspect-ratio: 16 / 9;
+}
+.kb-mozaik[data-k="1"] { grid-template-columns: 1fr; grid-template-rows: 1fr; }
+.kb-mozaik[data-k="2"] { grid-template-columns: 2fr 1fr; grid-template-rows: 1fr; }
+.kb-mozaik[data-k="3"] { grid-template-columns: 2fr 1fr; grid-template-rows: 1fr 1fr; }
+.kb-mozaik[data-k="4"], .kb-mozaik[data-k="5"], .kb-mozaik[data-k="6"] {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-rows: 1fr 1fr .8fr;
+  aspect-ratio: 16 / 11;
+}
+@media (max-width: 640px) {
+  .kb-mozaik { aspect-ratio: 4 / 3; }
+  .kb-mozaik[data-k="4"], .kb-mozaik[data-k="5"], .kb-mozaik[data-k="6"] { aspect-ratio: 1 / 1; }
+}
+.kb-mozaik-karo {
+  position: relative; overflow: hidden; min-width: 0; min-height: 0;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 10px; background: var(--s3); cursor: pointer;
+  user-select: none; -webkit-user-select: none; touch-action: manipulation;
+  transition: opacity .2s, filter .2s, box-shadow .15s;
+}
+.kb-mozaik[data-k="1"] .kb-mozaik-karo { border-radius: 20px; }
+.kb-mozaik-karo img, .kb-mozaik-karo video {
+  width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none;
+}
+.kb-mozaik-karo[data-yukleniyor="1"] { background: var(--s2); cursor: default; }
+.kb-mozaik-karo[data-tasiniyor="1"] { opacity: .3; filter: saturate(.5); }
+.kb-mozaik-karo[data-hedef="1"] { box-shadow: inset 0 0 0 3px var(--ac2); }
+.kb-mozaik-karo:focus-visible { outline: 3px solid var(--ac2); outline-offset: -3px; }
+.kb-mozaik-yuzde {
+  display: inline-flex; align-items: center; gap: 8px;
+  color: var(--mu); font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums;
+}
+.kb-mozaik-doner {
+  width: 16px; height: 16px; border-radius: 999px;
+  border: 2px solid currentColor; border-inline-end-color: transparent;
+  animation: kb-doner .8s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) { .kb-mozaik-doner { animation-duration: 2.4s; } }
+.kb-mozaik-fazla {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  background: rgba(17, 17, 17, .45);
+  -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
+  color: #fff; font-size: 28px; font-weight: 800; letter-spacing: -.02em;
+  pointer-events: none;
+}
+.kb-medya .kb-mozaik-sil {
+  position: absolute; top: 8px; inset-inline-end: 8px;
+  width: 34px; height: 34px; padding: 0; border: 0; border-radius: 999px;
+  display: grid; place-items: center;
+  background: rgba(17, 17, 17, .62); color: #fff; cursor: pointer;
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  opacity: 0; transform: scale(.9); transition: opacity .15s, transform .15s;
+}
+.kb-mozaik-karo:hover .kb-mozaik-sil, .kb-medya .kb-mozaik-sil:focus-visible { opacity: 1; transform: none; }
+.kb-medya .kb-mozaik-sil:focus-visible { outline: 3px solid #fff; outline-offset: 1px; }
+/* Dokunmatikte üstüne gelme yok: düğme hep görünür */
+@media (hover: none), (max-width: 1024px) { .kb-medya .kb-mozaik-sil { opacity: 1; transform: none; } }
+.kb-medya-alt { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.kb-medya .kb-medya-ekle-dugme,
+.kb-medya .kb-medya-kapak-sec {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 36px; padding: 0 14px; border-radius: 999px;
+  border: 1px solid var(--bd); background: var(--s1); color: var(--tx);
+  font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap;
+}
+.kb-medya .kb-medya-kapak-sec { justify-self: start; border-style: dashed; }
+.kb-medya .kb-medya-ekle-dugme:hover:not(:disabled), .kb-medya .kb-medya-kapak-sec:hover { border-color: var(--ac2); }
+.kb-medya .kb-medya-ekle-dugme:disabled { opacity: .5; cursor: default; }
+.kb-medya-rozet {
+  position: absolute; top: 8px; inset-inline-start: 8px;
+  padding: 3px 8px; border-radius: 999px;
+  background: rgba(0,0,0,.62); color: #fff;
+  font-size: 11px; font-weight: 700; letter-spacing: .02em;
+}
+.kb-medya-video {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  background: rgba(0,0,0,.25); color: #fff; pointer-events: none;
+}
+.kb-medya-birak {
+  position: absolute; inset: 0; z-index: 3;
+  display: grid; place-items: center; border-radius: 18px;
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+  color: var(--ac2); font-size: 15px; font-weight: 800;
+  pointer-events: none;
+}
+
+/*
+ * ⚠ `.kb-acc button` (0-1-1) bütün panel düğmelerini satır içi esnek,
+ *   tek satır ve 14px köşe yapıyor. Medya kutuları bu yüzden "+ Fotoğraf
+ *   veya video ekle" yazısını tek satıra sıkıştırıp taşırıyordu.
+ *   Aşağıdaki (0-2-0) kurallar kutuların kendi düzenini geri veriyor.
+ */
+.kb-medya .kb-medya-bos {
+  grid-column: 1 / -1;
+  display: grid; place-items: center; align-content: center; gap: 8px;
+  aspect-ratio: 16 / 7; min-height: 180px; padding: 18px;
+  border-radius: 14px; border: 1.5px dashed var(--bd);
+  background: color-mix(in srgb, var(--s2) 55%, transparent);
+  color: var(--tx); font: inherit; white-space: normal; text-align: center; cursor: pointer;
+  transition: border-color .15s, background .15s;
+}
+.kb-medya .kb-medya-bos:hover { border-color: var(--ac2); }
+.kb-medya .kb-medya-bos:focus-visible { outline: 3px solid var(--ac2); outline-offset: 2px; }
+.kb-medya-bos-simge {
+  width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center;
+  background: var(--s1); color: var(--ac2); box-shadow: 0 1px 0 var(--bd), 0 6px 16px rgba(0,0,0,.06);
+}
+.kb-medya-bos-baslik { font-size: 15px; font-weight: 800; }
+.kb-medya-bos-ipucu { font-size: 12.5px; font-weight: 500; color: var(--mu); max-width: 34ch; line-height: 1.45; }
+@media (max-width: 640px) { .kb-medya .kb-medya-bos { aspect-ratio: 4 / 3; } }
+.kb-isik .kb-isik-ok { display: grid; border-radius: 999px; }
+.kb-isik .kb-isik-dugme { border-radius: 999px; }
+
+/* Tam ekran önizleme */
+.kb-isik {
+  position: fixed; inset: 0; z-index: 400;
+  display: grid; grid-template-rows: auto minmax(0, 1fr) auto;
+  background: rgba(8, 8, 8, .94); color: #fff;
+  animation: kb-isik-gir .16s ease-out both;
+}
+@keyframes kb-isik-gir { from { opacity: 0; } to { opacity: 1; } }
+.kb-isik-ust { display: flex; align-items: center; gap: 10px; padding: 12px 14px; }
+/*
+ * ⚠ GÖRSEL SAHNEYE SIĞIYOR. `max-height: 100%` belirsiz yükseklikli
+ *   ızgara hücresinde yok sayılıyordu: büyük görsel alt çubuğu (açıklama,
+ *   Kapak yap, Kaldır) ekranın dışına itiyordu. Sahnenin tek hücresi
+ *   artık belirli boyutta; görsel `contain` ile içine oturuyor.
+ */
+.kb-isik-sahne {
+  position: relative; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  min-height: 0; padding: 0 56px;
+}
+.kb-isik-sahne img, .kb-isik-sahne video { width: 100%; height: 100%; object-fit: contain; display: block; }
+.kb-isik-ok {
+  position: absolute; top: 50%; translate: 0 -50%;
+  width: 44px; height: 44px; border-radius: 999px; border: 0;
+  display: grid; place-items: center;
+  background: rgba(255,255,255,.12); color: #fff; cursor: pointer;
+}
+.kb-isik-ok[data-yon="once"] { inset-inline-start: 8px; }
+.kb-isik-ok[data-yon="sonra"] { inset-inline-end: 8px; }
+[dir="rtl"] .kb-isik-ok svg { transform: scaleX(-1); }
+.kb-isik-alt { display: grid; gap: 10px; padding: 12px 14px calc(14px + env(safe-area-inset-bottom)); max-width: 760px; width: 100%; margin: 0 auto; }
+.kb-isik-dugme {
+  display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 14px;
+  border-radius: 999px; border: 0; background: rgba(255,255,255,.12); color: #fff;
+  font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer;
+}
+.kb-isik-dugme[data-tehlike] { background: rgba(255, 69, 58, .2); color: #ff8a80; }
+.kb-isik-dugme:disabled { opacity: .45; cursor: default; }
+.kb-isik input {
+  width: 100%; height: 42px; padding: 0 14px; border-radius: 12px;
+  border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.08); color: #fff;
+  font: inherit; font-size: 14.5px; outline: none;
+}
+.kb-isik input:focus { border-color: rgba(255,255,255,.45); }
+@media (max-width: 640px) {
+  .kb-isik-sahne { padding: 0 8px; }
+  .kb-isik-ok { width: 38px; height: 38px; background: rgba(0,0,0,.45); }
+}
+
+/* Metin kartı: başlık / özet / gövde tek kartta */
+.kb-yazi {
+  display: grid;
+  padding: 16px 18px 18px;
+  border-radius: 18px;
+  background: var(--s1);
+  border: 1px solid var(--bd);
+}
+/*
+ * ⚠ ÖZGÜLLÜK: `.kb-acc textarea` ve bu kural (0-1-1), tek sınıflı
+ *   `.kb-yazi-baslik` (0-1-0) kuralından güçlü. Başlık boyutu bu yüzden
+ *   gövdeyle aynı görünüyordu; alan kuralları `.kb-yazi .x` (0-2-0) yazıldı.
+ */
+.kb-yazi textarea {
+  width: 100%; border: 0; border-radius: 0; outline: none; resize: none; background: transparent;
+  color: var(--tx); padding: 4px 0; overflow: hidden;
+}
+.kb-yazi textarea::placeholder { color: var(--mu); opacity: .8; }
+.kb-yazi .kb-yazi-baslik { font-size: clamp(22px, 3.2vw, 30px); font-weight: 800; line-height: 1.2; letter-spacing: -.02em; }
+.kb-yazi-cizgi { height: 1px; background: var(--bd); margin: 8px 0 4px; }
+.kb-yazi-cizgi[data-hata="1"] { background: var(--dn); }
+.kb-yazi-bilgi { display: flex; justify-content: space-between; gap: 10px; min-height: 18px; font-size: 12px; color: var(--mu); }
+.kb-yazi .kb-yazi-ozet { font-size: 16px; line-height: 1.5; margin-top: 6px; }
+.kb-yazi .kb-yazi-govde { font-size: 16px; line-height: 1.75; min-height: 320px; }
+.kb-yazi hr { border: 0; height: 1px; background: var(--bd); margin: 12px 0; }
+.kb-yazi-sayac { padding: 0 4px; font-size: 12.5px; color: var(--mu); font-variant-numeric: tabular-nums; }
+
+/* Sağ sütun kartı */
+.kb-editor-kart {
+  display: grid; gap: 14px; padding: 16px; border-radius: 16px;
+  background: var(--s1); border: 1px solid var(--bd);
+}
+@media (prefers-reduced-motion: reduce) {
+  .kb-isik, .kb-mozaik-karo { animation: none; transition: none; }
+}
+/* Yeni sağ sütun kendi kartlarını taşıyor: sarmalayıcı kart olmasın */
+@media (min-width: 1000px) {
+  .kb-editor > .kb-yan[data-kartli="1"] {
+    background: none; border: 0; padding: 0;
+    position: sticky; top: 96px;
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   BİLDİRİM DAVETİ — alttan çıkan sade pencere (yama 276 · bölüm 31, 35)
+   Bileşen: components/site/BildirimDavet.tsx
+
+   ⚠ HIZ (okur: "bazı telefonlarda ve bilgisayarlarda kasıyor"):
+     telefon görünümü kaldırıldı. Pencerede ve balonda bulanıklık
+     (`backdrop-filter`, `filter`), maske ve sürekli canlandırma YOK;
+     zemin düz renk, gölgeler hafif. Canlandırmalar yalnız
+     `transform` ve `opacity` (çizim gerektirmiyor). `contain`
+     pencerenin içindeki değişikliği sayfaya taşımıyor.
+   ⚠ ALT SEKME ÇUBUĞUNUN ÜSTÜNDE: çubuğun yüksekliği açılışta
+     ölçülüp `--kb-bd-alt` olarak veriliyor; yoksa güvenli alan.
+   ⚠ KATMAN 150: içerik ve sekme çubuğunun (80) üstünde; menü
+     (211), giriş penceresi (235) ve bildirim balonlarının (400)
+     altında.
+   ══════════════════════════════════════════════════════════════ */
+.kb-bd {
+  --kb-bd-vurgu: var(--ac);
+  --kb-bd-balon: #fff;
+  --kb-bd-balon-yazi: #0b0b0f;
+  --kb-bd-balon-soluk: rgb(60 60 67 / .62);
+  position: fixed;
+  z-index: 150;
+  inset-inline: 0;
+  bottom: calc(max(var(--kb-bd-alt, 0px), env(safe-area-inset-bottom, 0px)) + 16px);
+  margin-inline: auto;
+  width: min(440px, calc(100vw - 20px));
+  box-sizing: border-box;
+  overflow: hidden;
+  border-radius: 26px;
+  color: var(--tx);
+  background: var(--bg);
+  border: 1px solid color-mix(in srgb, var(--tx) 10%, transparent);
+  box-shadow: 0 22px 50px -22px rgb(0 0 0 / .45), 0 2px 8px -2px rgb(0 0 0 / .12);
+  contain: layout paint style;
+  animation: kb-bd-gel .42s cubic-bezier(.2, .9, .3, 1.05) both;
+}
+.kb-bd[data-cikis] {
+  animation: kb-bd-git .26s cubic-bezier(.5, 0, .75, .3) both;
+  pointer-events: none;
+}
+[data-theme="dark"] .kb-bd {
+  --kb-bd-vurgu: #ff7a6e;
+  --kb-bd-balon: #2c2c2e;
+  --kb-bd-balon-yazi: #fff;
+  --kb-bd-balon-soluk: rgb(235 235 245 / .6);
+  box-shadow: 0 22px 50px -22px rgb(0 0 0 / .8), 0 2px 8px -2px rgb(0 0 0 / .4);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .kb-bd {
+    --kb-bd-vurgu: #ff7a6e;
+    --kb-bd-balon: #2c2c2e;
+    --kb-bd-balon-yazi: #fff;
+    --kb-bd-balon-soluk: rgb(235 235 245 / .6);
+    box-shadow: 0 22px 50px -22px rgb(0 0 0 / .8), 0 2px 8px -2px rgb(0 0 0 / .4);
+  }
+}
+/* Tam ekran sayfalarda hiç görünmesin (bileşen de bakıyor; bu ikinci kilit) */
+html.kb-reels-modu .kb-bd,
+html.kb-app-modu .kb-bd,
+html.kb-bulten-modu .kb-bd { display: none !important; }
+
+@keyframes kb-bd-gel {
+  from { opacity: 0; transform: translate3d(0, 24px, 0) scale(.98); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes kb-bd-git {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translate3d(0, 18px, 0) scale(.98); }
+}
+
+/*
+ * ── Balon sahnesi ──
+ * ⚠ ZEMİN YOK (okur: "hafif grimsi arkaplan olmasın"): balon pencerenin
+ *   kendi yüzeyinde; açık temada ince çizgi ve yumuşak gölgeyle ayrılıyor.
+ *   Kenar boşluğu metinle aynı: balon ve yazı aynı hizada.
+ */
+.kb-bd-sahne {
+  position: relative;
+  /*
+   * ⚠ Alt boşluk balonun gölgesine yetiyor: `overflow: hidden` (üstten
+   *   inen balon kırpılsın diye) gölgeyi düz bir çizgiyle kesiyordu —
+   *   zemin kalkınca o çizgi görünür oldu. Metne uzaklık aynı (20 + 8).
+   */
+  padding: 24px 30px 20px;
+  overflow: hidden;
+}
+.kb-bd-balonlar {
+  position: relative;
+  height: 78px;
+}
+/* Arkada bekleyen bildirimin ucu (iOS yığını): sabit, canlanmıyor */
+.kb-bd-balonlar::before {
+  content: "";
+  position: absolute;
+  inset-inline: 12px;
+  bottom: -7px;
+  height: 24px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--tx) 7%, var(--bg));
+}
+.kb-bd-balon {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr);
+  align-items: center;
+  gap: 11px;
+  box-sizing: border-box;
+  padding: 10px 14px 10px 11px;
+  border-radius: 20px;
+  color: var(--kb-bd-balon-yazi);
+  background: var(--kb-bd-balon);
+  border: 1px solid color-mix(in srgb, var(--tx) 8%, transparent);
+  box-shadow: 0 1px 2px rgb(0 0 0 / .05), 0 10px 22px -12px rgb(0 0 0 / .3);
+  text-align: start;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+/* Yenisi üstten iniyor (yay); önceki arkaya çekilip sönüyor */
+.kb-bd-balon[data-durum="ilk"] { animation: kb-bd-balon-gel .62s cubic-bezier(.2, .9, .3, 1.12) .22s both; }
+.kb-bd-balon[data-durum="geliyor"] { animation: kb-bd-balon-gel .6s cubic-bezier(.2, .9, .3, 1.12) both; }
+.kb-bd-balon[data-durum="gidiyor"] {
+  z-index: 1;
+  animation: kb-bd-balon-git .42s cubic-bezier(.4, 0, .7, .4) both;
+}
+@keyframes kb-bd-balon-gel {
+  0% { opacity: 0; transform: translate3d(0, -112%, 0) scale(.97); }
+  45% { opacity: 1; }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes kb-bd-balon-git {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translate3d(0, 9px, 0) scale(.92); }
+}
+.kb-bd-simge {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  overflow: hidden;
+  border-radius: 9px;
+  color: #fff;
+  font-weight: 800;
+  font-size: 17px;
+  background: var(--ac);
+}
+.kb-bd-simge img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.kb-bd-balon-icerik { display: grid; gap: 1px; min-width: 0; }
+.kb-bd-balon-ust { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.kb-bd-balon-baslik {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: -.01em;
+}
+.kb-bd-balon-zaman { flex: none; font-size: 12px; color: var(--kb-bd-balon-soluk); }
+.kb-bd-balon-metin {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: 13.5px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+/* ── Metin tarafı ── */
+.kb-bd-alt-bolum { position: relative; }
+/* ⚠ FERAH: yatay iç boşluk geniş (okur: "kenarlar çok yakın") */
+.kb-bd-govde { min-width: 0; padding: 8px 30px 26px; }
+/* Başlığın üstündeki küçük etiket: "Bildirimler" */
+.kb-bd-ust {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: .01em;
+  color: var(--kb-bd-vurgu);
+}
+/* ⚠ BAŞLIK BÜYÜK (okur: "daha büyük olsun"): iki satıra dengeli sarılıyor */
+.kb-bd-baslik {
+  margin: 0;
+  font-size: 23px;
+  line-height: 1.18;
+  font-weight: 800;
+  letter-spacing: -.025em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.kb-bd-baslik em { font-style: normal; color: var(--kb-bd-vurgu); }
+.kb-bd-sonuc { display: flex; align-items: center; gap: 9px; }
+.kb-bd-metin {
+  margin: 8px 0 0;
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: var(--mu);
+  overflow-wrap: anywhere;
+}
+.kb-bd-dugmeler { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; }
+.kb-bd-izin,
+.kb-bd-sonra {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 44px;
+  border: 0;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 15px;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color .18s ease, opacity .18s ease, transform .15s ease;
+}
+.kb-bd-izin {
+  flex: 1 1 auto;
+  padding: 0 22px;
+  font-weight: 700;
+  color: var(--bg);
+  background: var(--tx);
+}
+.kb-bd-izin:active { transform: scale(.97); }
+.kb-bd-izin[disabled] { opacity: .75; cursor: progress; }
+.kb-bd-sonra {
+  padding: 0 16px;
+  font-weight: 600;
+  color: var(--tx);
+  background: color-mix(in srgb, var(--tx) 7%, transparent);
+}
+.kb-bd-sonra[disabled] { opacity: .5; cursor: default; }
+@media (hover: hover) {
+  .kb-bd-izin:hover { opacity: .9; }
+  .kb-bd-sonra:hover { background: color-mix(in srgb, var(--tx) 11%, transparent); }
+}
+.kb-bd-izin:focus-visible,
+.kb-bd-sonra:focus-visible { outline: 2px solid var(--kb-bd-vurgu); outline-offset: 2px; }
+
+/* iPhone: ana ekrana ekleme adımları */
+.kb-bd-adimlar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.kb-bd-adimlar li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px 0 5px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  background: color-mix(in srgb, var(--tx) 6%, transparent);
+}
+.kb-bd-adim-ikon {
+  display: inline-grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  border-radius: 999px;
+  color: #0a84ff;
+  background: color-mix(in srgb, #0a84ff 14%, transparent);
+}
+
+
+.kb-bd-donen {
+  width: 15px;
+  height: 15px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  animation: kb-bd-don .7s linear infinite;
+}
+@keyframes kb-bd-don { to { transform: rotate(360deg); } }
+
+.kb-bd-durum-ikon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  color: var(--ac2);
+  background: color-mix(in srgb, var(--ac2) 16%, transparent);
+}
+.kb-bd-durum-ikon--uyari {
+  color: var(--dn);
+  background: color-mix(in srgb, var(--dn) 14%, transparent);
+}
+
+/* ── Dar ekran: tam genişlik, düğmeler yan yana ── */
+@media (max-width: 639px) {
+  .kb-bd {
+    inset-inline: 12px;
+    width: auto;
+    margin-inline: 0;
+    bottom: calc(max(var(--kb-bd-alt, 0px), env(safe-area-inset-bottom, 0px)) + 12px);
+    border-radius: 26px;
+  }
+  /* ⚠ İÇ BOŞLUK 26 px (önce 18): balon ve yazı kenara yapışmıyor */
+  .kb-bd-sahne { padding: 22px 26px 18px; }
+  .kb-bd-balonlar { height: 76px; }
+  .kb-bd-govde { padding: 6px 26px 24px; }
+  .kb-bd-baslik { font-size: 20px; }
+  .kb-bd-metin { font-size: 14px; }
+  .kb-bd-dugmeler { flex-wrap: nowrap; margin-top: 14px; }
+  .kb-bd-izin { padding: 0 16px; }
+  .kb-bd-sonra { padding: 0 14px; }
+  /* iPhone yolu: adımlar kendini anlatıyor, açıklama cümlesi yer kaplamasın */
+  .kb-bd[data-faz="ios"] .kb-bd-metin { display: none; }
+}
+/* Alçak ekran (yatay telefon) ya da çok dar ekran: açıklama gizleniyor, sahne kısalıyor */
+@media (max-height: 640px), (max-width: 359px) {
+  .kb-bd-metin { display: none; }
+  .kb-bd-sahne { padding-top: 14px; padding-bottom: 16px; }
+}
+/* 320 px: kenar boşluğu biraz daralıyor; uzun dillerde düğmeler alt alta geçebiliyor */
+@media (max-width: 359px) {
+  .kb-bd-sahne, .kb-bd-govde { padding-inline: 20px; }
+  .kb-bd-dugmeler { flex-wrap: wrap; }
+  .kb-bd-sonra { flex: 1 1 auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kb-bd, .kb-bd[data-cikis], .kb-bd-balon { animation: none !important; }
+  .kb-bd-izin, .kb-bd-sonra { transition: none !important; }
+  .kb-bd-donen { animation-duration: 1.6s; }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   HABERDE SOSYAL MEDYA — Instagram · X · YouTube (yama 276 · bölüm 38)
+   Bileşenler: components/article/SosyalGomuler.tsx (okur)
+               components/account/SosyalGomuAlani.tsx (site editörü)
+
+   ⚠ Gönderi çerçeveleri platformun kendi genişliğinde (Instagram 540,
+     X 550) ve ortada; YouTube metin sütunu genişliğinde 16:9, kısa
+     video 9:16. Kenarlar düz renk: bulanıklık, maske, sürekli
+     canlandırma YOK; yalnız açılan çerçeve `opacity` ile beliriyor.
+   ⚠ Çerçeve yüksekliği satır içi (`style`): platformun bildirdiği
+     ölçü, gelmeden önce genişlikten tahmin (sayfa kaymasın).
+   ══════════════════════════════════════════════════════════════ */
+.kb-sg { display: grid; gap: 24px; margin-top: 30px; }
+.kb-sg-oge { margin: 0; display: grid; gap: 6px; min-width: 0; }
+
+.kb-sg-cerceve {
+  position: relative; width: 100%; max-width: 540px; margin-inline: auto;
+  border-radius: 14px; overflow: hidden; background: var(--s2);
+}
+.kb-sg-oge[data-platform="x"] .kb-sg-cerceve { max-width: 550px; }
+.kb-sg-cerceve[data-acildi="1"] { background: transparent; }
+.kb-sg-cerceve iframe {
+  position: relative; z-index: 1; display: block; width: 100%; border: 0;
+  background: transparent; opacity: 0; transition: opacity .25s ease;
+}
+.kb-sg-cerceve[data-acildi="1"] iframe { opacity: 1; }
+.kb-sg-yer {
+  position: absolute; inset: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 8px;
+  color: var(--mu); font-size: 13px; font-weight: 600;
+}
+
+/* "…'da aç": çerçeve engellense de okur gönderiye ulaşıyor */
+.kb-sg-alt { display: flex; justify-content: center; }
+.kb-sg-alt a {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px;
+  border-radius: 999px; color: var(--mu); font-size: 12.5px; font-weight: 600;
+  text-decoration: none;
+}
+.kb-sg-alt a:focus-visible,
+.kb-sg-hesap:focus-visible { outline: 2px solid var(--ac); outline-offset: 2px; }
+@media (hover: hover) {
+  .kb-sg-alt a:hover { color: var(--tx); background: var(--s2); }
+}
+
+/* YouTube: önce küçük resim, dokununca oynatıcı */
+.kb-sg-yt {
+  position: relative; width: 100%; aspect-ratio: 16 / 9;
+  border-radius: 14px; overflow: hidden; background: #0f0f0f;
+}
+.kb-sg-yt[data-dikey="1"] { aspect-ratio: 9 / 16; max-width: 340px; margin-inline: auto; }
+.kb-sg-yt iframe,
+.kb-sg-yt-dugme { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.kb-sg-yt-dugme {
+  display: block; margin: 0; padding: 0; background: transparent; cursor: pointer;
+  color: #fff;
+}
+.kb-sg-yt-dugme img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.kb-sg-yt-oynat {
+  position: absolute; left: 50%; top: 50%; width: 64px; height: 64px;
+  margin: -32px 0 0 -32px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(0, 0, 0, .62); color: #fff;
+  transition: transform .15s ease, background-color .15s ease;
+}
+/* Üçgen sağı gösteriyor (her iki yönde de): göz merkezi için fiziksel kaydırma */
+.kb-sg-yt-oynat svg { margin-left: 3px; }
+.kb-sg-yt-dugme:focus-visible { outline: 3px solid var(--ac); outline-offset: -3px; }
+@media (hover: hover) {
+  .kb-sg-yt-dugme:hover .kb-sg-yt-oynat { background: #e00; transform: scale(1.06); }
+}
+
+/* X ve YouTube hesabı: sade profil kartı */
+.kb-sg-hesap {
+  display: flex; align-items: center; gap: 14px; width: 100%; max-width: 540px;
+  margin-inline: auto; padding: 14px 16px; border-radius: 16px;
+  background: var(--s1); border: 1px solid var(--bd);
+  color: var(--tx); text-decoration: none;
+}
+@media (hover: hover) {
+  .kb-sg-hesap:hover { background: var(--s2); }
+}
+.kb-sg-simge {
+  flex: none; width: 44px; height: 44px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--s2); color: var(--tx);
+}
+.kb-sg-simge[data-platform="instagram"] { color: #c1356b; background: rgba(214, 41, 118, .11); }
+.kb-sg-simge[data-platform="youtube"] { color: #e00; background: rgba(255, 0, 0, .1); }
+:root[data-theme="dark"] .kb-sg-simge[data-platform="instagram"] { color: #ff6fa8; background: rgba(255, 111, 168, .14); }
+:root[data-theme="dark"] .kb-sg-simge[data-platform="youtube"] { color: #ff5a52; background: rgba(255, 90, 82, .14); }
+.kb-sg-hesap-metin { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.kb-sg-hesap-metin strong {
+  font-size: 15.5px; font-weight: 800; letter-spacing: -.01em;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.kb-sg-hesap-metin span { font-size: 12.5px; color: var(--mu); }
+.kb-sg-hesap-dugme {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 36px; padding: 0 14px; border-radius: 999px;
+  background: var(--tx); color: var(--bg); font-size: 13px; font-weight: 700; white-space: nowrap;
+}
+@media (max-width: 420px) {
+  .kb-sg-hesap { flex-wrap: wrap; }
+  .kb-sg-hesap-dugme { width: 100%; }
+}
+
+/* Site editörü: yapıştır → ekle → önizle */
+.kb-sga { gap: 10px; }
+.kb-sga-bas { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.kb-sga-sayac { font-size: 12px; color: var(--mu); font-variant-numeric: tabular-nums; }
+.kb-sga-not, .kb-sga-yer { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--mu); }
+.kb-sga-giris { display: flex; gap: 8px; }
+.kb-sga-giris .field { flex: 1; min-width: 0; height: 46px; font-size: 15px; }
+.kb-sga-ekle {
+  flex: none; height: 46px; padding: 0 18px; border: 0; border-radius: 12px;
+  background: var(--tx); color: var(--bg); font-size: 14px; font-weight: 700; cursor: pointer;
+}
+.kb-sga-ekle:disabled { opacity: .45; cursor: default; }
+.kb-sga-ekle:focus-visible { outline: 2px solid var(--ac); outline-offset: 2px; }
+.kb-sga-hata { margin: 0; font-size: 13px; line-height: 1.45; font-weight: 600; color: var(--dn); }
+.kb-sga-liste { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.kb-sga-satir {
+  display: grid; gap: 12px; padding: 10px; border-radius: 14px;
+  background: var(--bg); border: 1px solid var(--bd);
+}
+.kb-sga-satir-bas { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.kb-sga-satir-bas .kb-sg-simge { width: 38px; height: 38px; }
+.kb-sga-satir-bas .kb-ikon-btn { width: 34px; height: 34px; }
+.kb-sga-satir-bas .kb-ikon-btn:disabled { opacity: .35; cursor: default; }
+.kb-sga-satir-metin { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.kb-sga-satir-metin strong { font-size: 13.5px; font-weight: 700; }
+.kb-sga-satir-metin span {
+  font-size: 12px; color: var(--mu); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.kb-sga-onizleme { min-width: 0; }
+.kb-sga-onizleme .kb-sg-oge { gap: 4px; }
+@media (max-width: 380px) {
+  .kb-sga-satir-bas { flex-wrap: wrap; }
+  .kb-sga-satir-metin { flex-basis: calc(100% - 46px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kb-sg-cerceve iframe, .kb-sg-yt-oynat { transition: none; }
+}
