@@ -14,7 +14,7 @@
 # ############################################################
 
 # ---- derleme ----
-FROM node:22-alpine AS build
+FROM node:26-alpine AS build
 WORKDIR /app
 
 # Önce yalnızca manifest: kaynak değişince npm ci tekrar çalışmasın
@@ -44,7 +44,7 @@ RUN npm run build
 RUN rm -rf node_modules
 
 # ---- çalıştırma ----
-FROM node:22-alpine
+FROM node:26-alpine
 WORKDIR /app
 # ┌─ SAAT DİLİMİ SABİTLENİYOR ⚠️ ──────────────────────────────┐
 # │ Konteyner UTC çalışıyordu, okuyucunun tarayıcısı UTC+3.     │
