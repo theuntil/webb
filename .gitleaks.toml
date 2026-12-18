@@ -1,0 +1,14 @@
+# 32 (denetim raporu S-06): gitleaks yapılandırması — öntanımlı kurallar + bilinen sahte değerler.
+title = "kuzeybati-web gitleaks"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "sınav dosyalarındaki sahte anahtarlar; herkese açık anon JWT"
+paths = [
+  '''(^|/)src/lib/test-[^/]+\.ts$''',
+]
+regexes = [
+  '''eyJ[\w-]+\.eyJ[\w-]*cm9sZSI6ImFub24i[\w-]*\.[\w-]+''',
+]

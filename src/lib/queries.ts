@@ -1,0 +1,1335 @@
+import "server-only";
+import { cache } from "react";
+import { createPublicClient, createAuthedClient } from "./supabase/server";
+import type {
+  Article, ArticleRow, MediaRow, ArticleAi, Translation,
+  ArticleStats, CategoryRow, CityRow,
+} from "./types";
+import { TEMEL_DIL, dilKodlari, icerikDili, type Locale } from "@/i18n/config";
+import { publicConfig } from "@/lib/config";
+import { getSiteSettings } from "./settings";
+import { imzaCoz, kurumGorseli, type ImzaKaynagi } from "./imza";
+
+const ART_COLS = "*";
+
+/**
+ * Liste sorguları gövdeyi (`body`) İSTEMEZ.
+ *
+ * 12 haberlik bir listede gövde onlarca kilobayt gereksiz metin
+ * demekti. Okuma süresi artık `reading_minutes` kolonundan tek
+ * tam sayı olarak geliyor.
+ */
+/**
+ * ANA SAYFADA KAPAKSIZ HABER GÖSTERİLMEZ.
+ *
+ * `cover_media_id` iki durumdan birini işaret eder:
+ *   • fotoğraf  → media.storage_key
+ *   • video     → media.poster_key (bot her videoyu işlerken
+ *                 posterini de kaydediyor)
+ *
+ * NULL ise gösterilebilir görsel yoktur; o haber listeye hiç
+ * alınmaz. Boş gri kutu göstermektense haberi atlamak doğru.
+ *
+ * Filtre SORGU seviyesinde: veriyi çekip sonra elemek hem boşuna
+ * bant genişliği hem de "10 istedim 6 geldi" gibi eksik listeler
+ * demekti.
+ */
+const LIST_COLS =
+  "id,slug,title,summary,byline,son_dakika,published_at,edited_at,tags," +
+  "reading_minutes,category_slugs,has_video,category_id,city_id,source_id," +
+  "cover_media_id,cover_url,category_slug,category_name,category_color,category_icon," +
+  "category_kind,city_slug,city_name,plate_code,region,is_domestic," +
+  "source_name,source_logo,author_username,source_slug,cocuk_guvenli," +
+  /* Yazar avatarı: künye satırında kaynak logosu yerine bu kullanılıyor */
+  "author_avatar,author_name," +
+  /*
+   * ⚠ AŞAMA 1 BAŞLIK ÇEVİRİSİ — her haberde var.
+   *   `public_articles.basliklar` = {"en":"...","fr":"...",...}
+   *   Analizle aynı model çağrısında üretiliyor (~$0,0001/haber).
+   *   TAM çeviriyle (`article_translations`) karıştırmayın:
+   *   o okur istediğinde üretiliyor ve neredeyse hiçbir haberde
+   *   yok. Liste başlıkları bu yüzden buradan geliyor.
+   */
+  "basliklar";
+
+/**
+ * Veri katmanı hiçbir koşulda SAYFAYI ÇÖKERTMEZ.
+ *
+ * Supabase yapılandırılmamışsa (ilk kurulum, eksik .env) ya da
+ * geçici bir ağ hatası varsa boş sonuç döner; bölüm boş kalır.
+ * Haber sitesinde beyaz ekran, eski içerikten kötüdür.
+ */
+function configured(): boolean {
+  const c = publicConfig();
+  return Boolean(c.supabaseUrl && c.supabaseAnonKey);
+}
+
+async function safe<T>(run: () => Promise<T>, fallback: T): Promise<T> {
+  if (!configured()) return fallback;
+  try {
+    return await run();
+  } catch (err) {
+    /**
+     * HATA ARTIK LOGLANIYOR.
+     *
+     * Eskiden burada sessizce yutuluyordu: bir sorgu yetki, şema
+     * ya da bağlantı hatası verdiğinde site "haber yok" gösteriyor
+     * ama loglarda hiçbir iz kalmıyordu — "gerçekten haber yok mu,
+     * bir sorun mu var" sorusu cevapsız kalıyordu.
+     *
+     * Ziyaretçi yine boş bölüm görür (doğru davranış — hata
+     * ekranı göstermek daha kötü), ama sunucu logunda artık
+     * sebep yazıyor.
+     */
+    console.error("[queries] sorgu başarısız:", err instanceof Error ? err.message : err);
+    return fallback;
+  }
+}
+
+/**
+ * 41: PostgREST hatası `{ data, error }` ile döner, fırlatılmaz — `safe` yakalayamıyordu: şema/yetki hatasında
+ * ana sayfa sessizce boş kalıyor, sunucu günlüğünde iz olmuyordu. Liste sorguları hatayı buraya yazar.
+ */
+function sorguHatasi(ad: string, error: { code?: string; message?: string } | null | undefined): void {
+  if (error) console.error(`[queries] ${ad}: ${error.code ?? "?"} ${error.message ?? ""}`.trim());
+}
+
+/**
+ * 41: kapaklılar yetmezse kalan yer, görseli henüz işlenmemiş (kapaksız) haberle dolar.
+ * Görsel hattı (depolama) çalışmıyorsa ana sayfa hiç haber göstermiyordu; kapaklılar yine önde.
+ */
+function kapaksizlaTamamla(rows: ArticleRow[], ekler: ArticleRow[] | null | undefined, limit: number): ArticleRow[] {
+  const seen = new Set(rows.map((r) => r.id));
+  const out = [...rows];
+  for (const r of ekler ?? []) {
+    if (out.length >= limit) break;
+    if (!seen.has(r.id)) { seen.add(r.id); out.push(r); }
+  }
+  return out;
+}
+
+/**
+ * Ham satırı, medyası/AI'ı/çevirisi birleştirilmiş Article'a çevirir.
+ *
+ * ÇEVİRİ KURALI: istenen dilde `status='ok'` bir çeviri varsa başlık,
+ * özet ve gövde ondan gelir. Yoksa Türkçe gösterilir ve `translated`
+ * false döner — arayüz bunu kullanıcıya söyler, sessizce Türkçe
+ * göstermek okuru yanıltırdı.
+ */
+function assemble(
+  row: ArticleRow,
+  media: MediaRow[],
+  ai: ArticleAi | null,
+  stats: ArticleStats | null,
+  tr: Translation | null,
+  locale: Locale,
+): Article {
+  const useTr = locale !== TEMEL_DIL && tr && tr.status === "ok" && tr.baslik;
+
+  /*
+   * ┌─ BAŞLIKTA ÜÇ KADEME ⚠️ ────────────────────────────────────┐
+   * │   1. article_translations.baslik  (TAM çeviri — en iyisi,  │
+   * │      gövdeyi görerek üretildi)                              │
+   * │   2. basliklar->>locale           (Aşama 1 — her haberde)   │
+   * │   3. articles.title               (Türkçe asıl)             │
+   * │                                                              │
+   * │ Tam çeviri neredeyse hiçbir haberde yok; 2. kademe          │
+   * │ olmasa listeler pratikte hep Türkçe kalırdı.                 │
+   * │                                                              │
+   * │ ⚠ `translated` YALNIZCA TAM ÇEVİRİDE true.                 │
+   * │   Başlık çevrilmiş ama gövde Türkçeyken okura "bu haber    │
+   * │   çevrildi" demek yanıltıcı olurdu; uyarı notu kalmalı.    │
+   * └──────────────────────────────────────────────────────────────┘
+   */
+  const asama1Baslik = locale !== TEMEL_DIL && !useTr
+    ? ((row as ArticleRow & { basliklar?: Record<string, string> })
+        .basliklar?.[locale] ?? null)
+    : null;
+
+  const merged: ArticleRow = useTr
+    ? {
+        ...row,
+        title: tr!.baslik ?? row.title,
+        summary: tr!.ozet ?? row.summary,
+        body: tr!.icerik
+          ? tr!.icerik
+              .split(/\n{2,}/)
+              .map((p) => ({ type: "paragraph" as const, text: p.trim() }))
+              .filter((b) => b.text.length > 0)
+          : row.body,
+      }
+    : asama1Baslik
+      ? { ...row, title: asama1Baslik }
+      : row;
+
+  const sorted = [...media].sort((a, b) => a.sort_order - b.sort_order);
+
+  /**
+   * KAPAK SEÇİMİ
+   *
+   * Sıra: işaretli kapak → fotoğraf → POSTERİ OLAN video → ilk medya.
+   *
+   * Haberin fotoğrafı yok ama videosu varsa kapak olarak videonun
+   * posteri kullanılır (bot her videoyu işlerken poster kaydediyor).
+   * Posteri olmayan bir videoyu kapak yapmak boş gri kutu demekti;
+   * o yüzden posterli olan öne alınıyor.
+   */
+  const cover =
+    /*
+     * ┌─ YAZARIN KAPAĞI ÖNCELİKLİ ⚠️ ──────────────────────────────┐
+     * │ Yazar kapak yükleyince adres `cover_url` alanına yazılıyor│
+     * │ ama görünüm onu vermiyordu; okur kapaksız haber görüyor,  │
+     * │ yazar kendi düzenleme ekranında görüyordu.                 │
+     * │                                                              │
+     * │ `cover_url` doluysa o kullanılıyor: yazarın bilinçli      │
+     * │ seçimi, bot medyasından önce gelir.                        │
+     * └──────────────────────────────────────────────────────────────┘
+     */
+    sorted.find((m) => m.id === row.cover_media_id && (m.type === "image" || m.poster_key)) ??
+    sorted.find((m) => m.type === "image") ??
+    sorted.find((m) => m.type === "video" && m.poster_key) ??
+    sorted.find((m) => m.id === row.cover_media_id) ??
+    sorted[0] ??
+    null;
+
+  return {
+    ...merged,
+    media: sorted,
+    cover,
+
+    /*
+     * ⚠ YAZARIN YÜKLEDİĞİ KAPAK.
+     * `cover` bir medya nesnesi; bu ise düz adres. Kart ve
+     * detay bileşenleri önce bunu deniyor.
+     */
+    cover_url: (row.cover_url as string | null) ?? null,
+    ai,
+    stats,
+    shownLocale: useTr ? locale : TEMEL_DIL,
+    translated: Boolean(useTr),
+  };
+}
+
+/**
+ * Liste kartları için kapak görseli + sayaçlar.
+ *
+ * HIZ: Eskiden haberin TÜM medyası çekiliyordu — 12 haberlik bir
+ * listede 60+ satır, hepsi de kart için gereksiz. Artık yalnızca
+ * `cover_media_id` ile işaretli satırlar çekiliyor; kapağı
+ * olmayan haberler için de ilk görsel bulunur.
+ */
+async function attachCovers(
+  rows: ArticleRow[],
+  opts: { withAi?: boolean } = {},
+): Promise<Article[]> {
+  if (rows.length === 0) return [];
+  const sb = createPublicClient();
+  const ids = rows.map((r) => r.id);
+  const coverIds = rows.map((r) => r.cover_media_id).filter((x): x is string => Boolean(x));
+  const missing = rows.filter((r) => !r.cover_media_id).map((r) => r.id);
+
+  const [coverRes, fallbackRes, statsRes] = await Promise.all([
+    coverIds.length
+      ? sb.from("public_media").select("*").in("id", coverIds)
+      : Promise.resolve({ data: [] as MediaRow[] }),
+    // Kapağı işaretlenmemiş haberler: ilk medyayı çek. Video da
+    // olabilir — posteri kapak olarak kullanılır.
+    missing.length
+      ? sb.from("public_media").select("*").in("article_id", missing).order("sort_order")
+      : Promise.resolve({ data: [] as MediaRow[] }),
+    sb.from("public_article_stats").select("*").in("article_id", ids),
+  ]);
+
+  const media = [
+    ...((coverRes.data as MediaRow[]) ?? []),
+    ...((fallbackRes.data as MediaRow[]) ?? []),
+  ];
+  const stats = statsRes.data;
+
+  // AI özeti yalnızca istendiğinde çekilir (ana sayfa akışı).
+  // Her listeye eklemek gereksiz bir sorgu turu olurdu.
+  let aiMap = new Map<string, ArticleAi>();
+  if (opts.withAi) {
+    const { data: ai } = await sb
+      .from("article_ai")
+      .select("article_id, ozet, onem_puani, cocuk_guvenli")
+      .in("article_id", ids);
+    aiMap = new Map(((ai as ArticleAi[]) ?? []).map((x) => [x.article_id, x]));
+  }
+
+  const byArticle = new Map<string, MediaRow[]>();
+  for (const m of media) {
+    const list = byArticle.get(m.article_id) ?? [];
+    list.push(m);
+    byArticle.set(m.article_id, list);
+  }
+  const statMap = new Map(
+    ((stats as ArticleStats[]) ?? []).map((s) => [s.article_id, s]),
+  );
+
+  return imzaEkle(rows.map((r) =>
+    assemble(
+      r,
+      byArticle.get(r.id) ?? [],
+      aiMap.get(r.id) ?? null,
+      statMap.get(r.id) ?? null,
+      null,
+      TEMEL_DIL,
+    ),
+  ));
+}
+
+/* KÜNYE GÖRSELİ (43): kurallar ve gerekçe `lib/imza.ts`te; burada yalnız veri çekimi */
+const getImzaKaynaklari = cache(async (): Promise<ImzaKaynagi[]> => {
+  return safe(async () => {
+    const { data } = await createPublicClient()
+      .from("public_sources")
+      .select("id, slug, logo_key, logo_dark_key, is_agency")
+      .order("slug");
+    return (data as ImzaKaynagi[] | null) ?? [];
+  }, []);
+});
+
+async function imzaEkle(list: Article[]): Promise<Article[]> {
+  if (list.length === 0) return list;
+  const [kaynaklar, ayar] = await Promise.all([getImzaKaynaklari(), getSiteSettings().catch(() => null)]);
+  const kimlikle = new Map(kaynaklar.map((k) => [k.id, k]));
+  const kurum = kurumGorseli(kaynaklar, ayar);
+  return list.map((a) => ({ ...a, imza: imzaCoz(a, kimlikle, kurum) }));
+}
+
+/**
+ * Akış kartları için AI özetlerini iliştirir.
+ *
+ * Tek sorgu, yalnızca listelenen haberlerin id'leriyle (12 UUID ≈
+ * 450 karakter — URL sınırına yakın bile değil). Liste sorgusuna
+ * join etmek yerine ayrı çekiliyor çünkü AI özeti sadece "Sana
+ * Özel" bölümünde gösteriliyor; diğer listeler bu turu ödemesin.
+ */
+async function attachAi(list: Article[]): Promise<Article[]> {
+  if (list.length === 0) return list;
+  return safe(async () => {
+    const sb = createPublicClient();
+    const { data } = await sb
+      .from("article_ai")
+      .select("article_id, ozet, onem_puani, cocuk_guvenli")
+      .in("article_id", list.map((a) => a.id));
+
+    const map = new Map(
+      ((data as ArticleAi[]) ?? []).map((x) => [x.article_id, x]),
+    );
+    return list.map((a) => ({ ...a, ai: map.get(a.id) ?? null }));
+  }, list);
+}
+
+/** Listelerde çeviri: sadece başlık ve özet çekilir, gövde gerekmez */
+async function localizeList(list: Article[], locale: Locale): Promise<Article[]> {
+  if (locale === TEMEL_DIL || list.length === 0) return list;
+  const sb = createPublicClient();
+  const { data } = await sb
+    .from("article_translations")
+    .select("article_id, locale, baslik, ozet, slug, status")
+    .eq("locale", locale)
+    .eq("status", "ok")
+    .in("article_id", list.map((a) => a.id));
+
+  const map = new Map(
+    ((data as Translation[]) ?? []).map((t) => [t.article_id, t]),
+  );
+  return list.map((a) => {
+    const tr = map.get(a.id);
+    if (!tr?.baslik) return a;
+    return {
+      ...a,
+      title: tr.baslik,
+      summary: tr.ozet ?? a.summary,
+      shownLocale: locale,
+      translated: true,
+    };
+  });
+}
+
+// ============================================================
+//  TEK HABER
+// ============================================================
+/**
+ * Haberin ÇEVİRİSİ HAZIR dilleri (Türkçe her zaman dahil).
+ * hreflang ve kanonik karar bunu kullanıyor (yama 276 · O16): çevirisi
+ * olmayan dildeki sayfa Türkçe metin gösteriyor; arama motoruna o
+ * dilde ayrı bir sayfa diye sunulmamalı.
+ */
+export const getArticleLocales = cache(async (articleId: string): Promise<Locale[]> => {
+  return safe(async () => {
+    const sb = createPublicClient();
+    const { data } = await sb
+      .from("article_translations")
+      .select("locale")
+      .eq("article_id", articleId)
+      .eq("status", "ok");
+    const hazir = new Set(((data as { locale: string }[]) ?? []).map((r) => r.locale));
+    /* yama 314: yayındaki diller; haberin kendi dili (Türkçe, yayında değilse varsayılan) her zaman */
+    const temel = icerikDili();
+    return dilKodlari().filter((d) => d === temel || hazir.has(d));
+  }, [icerikDili()]);
+});
+
+export const getArticleBySlug = cache(
+  async (slug: string, locale: Locale): Promise<Article | null> => {
+    return safe(async () => {
+    const sb = createPublicClient();
+
+    // Çeviri slug'ıyla da bulunabilmeli: /en/news/{ingilizce-slug}
+    let { data: row } = await sb
+      .from("public_articles")
+      .select(ART_COLS)
+      .eq("slug", slug)
+      .maybeSingle();
+
+    if (!row && locale !== TEMEL_DIL) {
+      const { data: tr } = await sb
+        .from("article_translations")
+        .select("article_id")
+        .eq("slug", slug)
+        .eq("locale", locale)
+        .maybeSingle();
+      if (tr) {
+        const res = await sb
+          .from("public_articles")
+          .select(ART_COLS)
+          .eq("id", (tr as { article_id: string }).article_id)
+          .maybeSingle();
+        row = res.data;
+      }
+    }
+    if (!row) return null;
+
+    const a = row as ArticleRow;
+    const [{ data: media }, { data: ai }, { data: stats }, { data: tr }] =
+      await Promise.all([
+        sb.from("public_media").select("*").eq("article_id", a.id),
+        /* yama 277: okur yalnız bu dört sütunu okuyabiliyor; `*` izin hatası verir */
+        sb.from("article_ai").select("article_id, ozet, onem_puani, cocuk_guvenli").eq("article_id", a.id).maybeSingle(),
+        sb.from("public_article_stats").select("*").eq("article_id", a.id).maybeSingle(),
+        locale === TEMEL_DIL
+          ? Promise.resolve({ data: null })
+          : sb
+              .from("article_translations")
+              .select("*")
+              .eq("article_id", a.id)
+              .eq("locale", locale)
+              .maybeSingle(),
+      ]);
+
+    const [tam] = await imzaEkle([assemble(
+      a,
+      (media as MediaRow[]) ?? [],
+      (ai as ArticleAi) ?? null,
+      (stats as ArticleStats) ?? null,
+      (tr as Translation) ?? null,
+      locale,
+    )]);
+    return tam;
+      }, null);
+  },
+);
+
+// ============================================================
+//  LİSTELER
+// ============================================================
+export const getLatest = cache(
+  async (limit = 12, locale: Locale = TEMEL_DIL, offset = 0, withAi = false) => {
+    return safe(async () => {
+    const sb = createPublicClient();
+    const { data, error } = await sb
+      .from("public_articles")
+      .select(LIST_COLS)
+      .not("cover_media_id", "is", null)
+      .order("published_at", { ascending: false })
+      .range(offset, offset + limit - 1);
+    sorguHatasi("getLatest", error);
+    let rows = (data as unknown as ArticleRow[]) ?? [];
+    if (!error && rows.length < limit) {
+      const { data: ek, error: ekHata } = await sb
+        .from("public_articles")
+        .select(LIST_COLS)
+        .order("published_at", { ascending: false })
+        .range(offset, offset + limit - 1);
+      sorguHatasi("getLatest (kapaksız)", ekHata);
+      rows = kapaksizlaTamamla(rows, ek as unknown as ArticleRow[] | null, limit);
+    }
+    return localizeList(
+      await attachCovers(rows, { withAi }),
+      locale,
+    );
+      }, []);
+  },
+);
+
+export const getBreaking = cache(async (limit = 5, locale: Locale = TEMEL_DIL) => {
+    return safe(async () => {
+  const sb = createPublicClient();
+  const { data } = await sb
+    .from("public_articles")
+    .select(ART_COLS)
+    .eq("son_dakika", true)
+    .order("published_at", { ascending: false })
+    .limit(limit);
+  return localizeList(await attachCovers((data as unknown as ArticleRow[]) ?? []), locale);
+    }, []);
+  });
+
+/**
+ * Hero: önem puanı yüksek olanlar önce.
+ *
+ * AI zaten her habere 0-10 puan veriyor; "manşetlik" kararını
+ * elle vermek yerine o puanı kullanıyoruz. Puanı olmayan yeni
+ * haberler tarih sırasıyla devreye girer.
+ */
+export const getHero = cache(async (limit = 5, locale: Locale = TEMEL_DIL) => {
+    return safe(async () => {
+  const sb = createPublicClient();
+  const since = new Date(Date.now() - 3 * 864e5).toISOString();
+
+  /*
+   * ┌─ SABİTLENEN HABERLER ⚠️ ───────────────────────────────────┐
+   * │ Panelden sabitlenen haberler vitrinin başında duruyor.    │
+   * │ AI puanına, tarihe, hiçbir şeye bakılmıyor — yönetici     │
+   * │ bilinçli seçmiş.                                            │
+   * │                                                              │
+   * │ ⚠ TARİH SINIRI UYGULANMIYOR.                               │
+   * │ Vitrin normalde son üç günle sınırlı. Sabitlenen bir      │
+   * │ haber eskiyse o sınıra takılıp görünmezdi; sabitlemenin   │
+   * │ anlamı kalmazdı.                                            │
+   * └──────────────────────────────────────────────────────────────┘
+   */
+  const { data: sabitler } = await sb
+    .from("public_articles")
+    .select(LIST_COLS)
+    .not("sabit_sira", "is", null)
+    .order("sabit_sira")
+    .limit(limit);
+
+  const sabitList = (sabitler ?? []) as unknown as ArticleRow[];
+
+  /*
+   * Sabitler limiti doldurduysa başka sorguya gerek yok.
+   *
+   * ⚠ `localizeList` BU DALDA DA ŞART. Önceki hâli yalnızca
+   *   `attachCovers` çağırıyordu: 5 haber birden vitrine
+   *   alındığında İngilizce/Rusça/Arapça sayfalarda manşet
+   *   Türkçe başlıklarla çıkıyordu. Diğer dalların hepsi
+   *   `localizeList`ten geçiyor, bu tek dal atlanmıştı.
+   */
+  if (sabitList.length >= limit) {
+    return localizeList(await attachCovers(sabitList.slice(0, limit)), locale);
+  }
+
+  /**
+   * HERO EŞİĞİ: 8 ve ÜSTÜ.
+   *
+   * AI her habere 0-10 önem puanı veriyor. Manşet yalnızca
+   * gerçekten manşetlik haberler içindir; 6 eşiği belediye
+   * faaliyetlerini de yukarı taşıyordu.
+   *
+   * Puanı olmayan yeni haberler (AI henüz işlememiş) aşağıdaki
+   * yedek sorguyla tarih sırasına göre devreye girer.
+   */
+  const { data: scored } = await sb
+    .from("article_ai")
+    .select("article_id, onem_puani")
+    .gte("onem_puani", 8)
+    .order("onem_puani", { ascending: false })
+    .limit(40);
+
+  const ids = ((scored as { article_id: string }[]) ?? []).map((s) => s.article_id);
+
+  /*
+   * ┌─ SABİTLER BAŞA EKLENİYOR ⚠️ ───────────────────────────────┐
+   * │ ÖNCEKİ HÂLİ VİTRİNİ TAMAMEN YOK EDİYORDU: burada           │
+   * │   rows = (puanlı sorgunun sonucu)                           │
+   * │ yazıyordu — `[...sabitList]` ile kurulan dizinin ÜZERİNE.  │
+   * │ Puanı 8+ tek bir haber varsa sabitlenenler atılıyordu ve   │
+   * │ canlı sitede her zaman var. Ölçüldü (39 haber, hepsi       │
+   * │ puanlı, 1 haber vitrinde):                                  │
+   * │   eski kod → vitrin satırı 0/5                              │
+   * │   bu kod  → vitrin satırı 1/5                               │
+   * │                                                              │
+   * │ ⚠ SABİTLERİN KİMLİĞİ PUANLI SORGUDAN DA ÇIKARILIYOR.       │
+   * │   Çıkarılmasaydı aynı haber iki kez gelir, `limit`in bir   │
+   * │   yeri boşa giderdi; aşağıdaki tekrar ayıklaması listeyi   │
+   * │   kısaltırdı.                                                │
+   * └──────────────────────────────────────────────────────────────┘
+   */
+  const rows: ArticleRow[] = [...sabitList];
+  const sabitIds = new Set(sabitList.map((r) => r.id));
+  const kalan = limit - rows.length;
+
+  if (ids.length && kalan > 0) {
+    const temiz = ids.filter((id) => !sabitIds.has(id));
+    if (temiz.length) {
+      const { data } = await sb
+        .from("public_articles")
+        .select(LIST_COLS)
+        .in("id", temiz)
+        .gte("published_at", since)
+        .not("cover_media_id", "is", null)
+        .order("published_at", { ascending: false })
+        .limit(kalan);
+      for (const r of (data as unknown as ArticleRow[]) ?? []) rows.push(r);
+    }
+  }
+  if (rows.length < limit) {
+    const { data, error } = await sb
+      .from("public_articles")
+      .select(LIST_COLS)
+      .not("cover_media_id", "is", null)
+      .order("published_at", { ascending: false })
+      .limit(limit * 2);
+    sorguHatasi("getHero", error);
+    const seen = new Set(rows.map((r) => r.id));
+    for (const r of (data as unknown as ArticleRow[]) ?? []) {
+      if (rows.length >= limit) break;
+      if (!seen.has(r.id)) rows.push(r);
+    }
+  }
+  if (rows.length < limit) {
+    const { data, error } = await sb
+      .from("public_articles")
+      .select(LIST_COLS)
+      .order("published_at", { ascending: false })
+      .limit(limit * 2);
+    sorguHatasi("getHero (kapaksız)", error);
+    const tam = kapaksizlaTamamla(rows, data as unknown as ArticleRow[] | null, limit);
+    rows.splice(0, rows.length, ...tam);
+  }
+  /* Sabitler zaten başta; tekrarlar ayıklanıyor */
+  const gorulen = new Set<string>();
+  const benzersiz = rows.filter((r) => {
+    if (gorulen.has(r.id)) return false;
+    gorulen.add(r.id);
+    return true;
+  });
+
+  return localizeList(await attachCovers(benzersiz.slice(0, limit)), locale);
+    }, []);
+  });
+
+/** En çok okunanlar — sıra `en_cok_okunanlar` ucundan (yama 276) */
+export const getMostRead = cache(async (limit = 5, locale: Locale = TEMEL_DIL) => {
+    return safe(async () => {
+  const sb = createPublicClient();
+  /*
+   * ⚠ SAYI DEĞİL, SIRA (yama 276 · bölüm 14).
+   *   Okunma sayıları okura kapalı; sıralı kimlik listesi
+   *   `en_cok_okunanlar`dan geliyor (son 24 saat, eşitlikte toplam;
+   *   son 30 günün haberleri). Uç yoksa (eski veritabanı) en yeniler.
+   */
+  const { data: sira, error: siraHata } = await sb.rpc("en_cok_okunanlar", { p_limit: limit });
+  const ids = siraHata ? [] : ((sira as string[] | null) ?? []).filter((x) => typeof x === "string");
+  if (!ids.length) return getLatest(limit, locale);
+
+  const { data } = await sb.from("public_articles").select(ART_COLS).in("id", ids);
+  const rows = (data as unknown as ArticleRow[]) ?? [];
+  const order = new Map(ids.map((id, i) => [id, i]));
+  rows.sort((a, b) => (order.get(a.id) ?? 99) - (order.get(b.id) ?? 99));
+  return localizeList(await attachCovers(rows), locale);
+    }, []);
+  });
+
+export const getByCategory = cache(
+  async (slug: string, limit = 12, locale: Locale = TEMEL_DIL, offset = 0) => {
+    return safe(async () => {
+      const sb = createPublicClient();
+
+      /**
+       * TEK SORGU. Eskiden önce `article_categories`'den yüzlerce
+       * id çekilip `.in("id", [600 uuid])` yapılıyordu; bu ~22 KB
+       * URL üretiyor ve PostgREST 414 ile reddediyordu — kategori
+       * blokları bu yüzden boş kalıyordu.
+       *
+       * `category_slugs` dizisi konu VE kapsamı birlikte tuttuğu
+       * için "Ulusal Haber" gibi kapsam sayfaları da doğru çalışır.
+       */
+      const { data, error } = await sb
+        .from("public_articles")
+        .select(LIST_COLS)
+        .contains("category_slugs", [slug])
+        .not("cover_media_id", "is", null)
+        .order("published_at", { ascending: false })
+        .range(offset, offset + limit - 1);
+      sorguHatasi(`getByCategory ${slug}`, error);
+
+      return localizeList(await attachCovers((data as unknown as ArticleRow[]) ?? []), locale);
+    }, []);
+  },
+);
+
+export const getByCity = cache(
+  async (slug: string, limit = 12, locale: Locale = TEMEL_DIL, offset = 0) => {
+    return safe(async () => {
+    const sb = createPublicClient();
+    const { data } = await sb
+      .from("public_articles")
+      .select(LIST_COLS)
+      .eq("city_slug", slug)
+      .not("cover_media_id", "is", null)
+      .order("published_at", { ascending: false })
+      .range(offset, offset + limit - 1);
+    return localizeList(await attachCovers((data as unknown as ArticleRow[]) ?? []), locale);
+      }, []);
+  },
+);
+
+/** Video haberler: video medyası olan haberler */
+export const getVideoArticles = cache(
+  async (limit = 8, locale: Locale = TEMEL_DIL) => {
+    return safe(async () => {
+      // `has_video` bayrağı: video id listesi taşımaya gerek yok.
+      const sb = createPublicClient();
+      const { data } = await sb
+        .from("public_articles")
+        .select(LIST_COLS)
+        .eq("has_video", true)
+        // Posteri üretilmemiş video kapaksız kalır; onu göstermeyiz
+        .not("cover_media_id", "is", null)
+        .order("published_at", { ascending: false })
+        .limit(limit);
+      return localizeList(await attachCovers((data as unknown as ArticleRow[]) ?? []), locale);
+    }, []);
+  },
+);
+
+export const getRelated = cache(
+  async (article: Article, limit = 4, locale: Locale = TEMEL_DIL) => {
+    return safe(async () => {
+    const sb = createPublicClient();
+    let rows: ArticleRow[] = [];
+
+    if (article.category_slug) {
+      const { data } = await sb
+        .from("public_articles")
+        .select(LIST_COLS)
+        .eq("category_slug", article.category_slug)
+        .not("cover_media_id", "is", null)
+        .neq("id", article.id)
+        .order("published_at", { ascending: false })
+        .limit(limit);
+      rows = (data as unknown as ArticleRow[]) ?? [];
+    }
+    if (rows.length < limit && article.city_slug) {
+      const { data } = await sb
+        .from("public_articles")
+        .select(LIST_COLS)
+        .eq("city_slug", article.city_slug)
+        .not("cover_media_id", "is", null)
+        .neq("id", article.id)
+        .order("published_at", { ascending: false })
+        .limit(limit);
+      const seen = new Set(rows.map((r) => r.id));
+      for (const r of (data as unknown as ArticleRow[]) ?? []) {
+        if (rows.length >= limit) break;
+        if (!seen.has(r.id)) rows.push(r);
+      }
+    }
+    return localizeList(await attachCovers(rows.slice(0, limit)), locale);
+      }, []);
+  },
+);
+
+/**
+ * Arama — Postgres tam metin araması (search_tsv, Türkçe sözlük).
+ * `websearch_to_tsquery` tırnak ve `-` gibi kullanıcı sözdizimini anlar.
+ */
+export const searchArticles = cache(
+  async (q: string, limit = 20, locale: Locale = TEMEL_DIL) => {
+    return safe(async () => {
+    const term = q.trim();
+    if (term.length < 2) return [];
+    const sb = createPublicClient();
+    const { data } = await sb
+      .from("public_articles")
+      .select(LIST_COLS)
+      .textSearch("search_tsv", term, { type: "websearch", config: "turkish" })
+      .order("published_at", { ascending: false })
+      .limit(limit);
+
+    let rows = (data as unknown as ArticleRow[]) ?? [];
+    if (!rows.length) {
+      // Tam metin tutmadıysa başlıkta parça arama (trigram index var)
+      const { data: like } = await sb
+        .from("public_articles")
+        .select(LIST_COLS)
+        .ilike("title", `%${term}%`)
+        .order("published_at", { ascending: false })
+        .limit(limit);
+      rows = (like as unknown as ArticleRow[]) ?? [];
+    }
+    return localizeList(await attachCovers(rows), locale);
+      }, []);
+  },
+);
+
+// ============================================================
+//  TAKSONOMİ
+// ============================================================
+export const getCategories = cache(async (): Promise<CategoryRow[]> => {
+    return safe(async () => {
+  const sb = createPublicClient();
+  const { data } = await sb
+    .from("categories")
+    .select("*")
+    .eq("is_active", true)
+    .order("sort_order");
+  return (data as CategoryRow[]) ?? [];
+    }, []);
+  });
+
+export const getCategory = cache(async (slug: string) => {
+    return safe(async () => {
+  const sb = createPublicClient();
+  const { data } = await sb.from("categories").select("*").eq("slug", slug).maybeSingle();
+  return (data as CategoryRow) ?? null;
+    }, null);
+  });
+
+export const getCity = cache(async (slug: string) => {
+    return safe(async () => {
+  const sb = createPublicClient();
+  const { data } = await sb.from("cities").select("*").eq("slug", slug).maybeSingle();
+  return (data as CityRow) ?? null;
+    }, null);
+  });
+
+/** Header şehir şeridi: en çok haberi olan iller */
+export const getTopCities = cache(async (limit = 12): Promise<CityRow[]> => {
+    return safe(async () => {
+  const sb = createPublicClient();
+  /*
+   * ⚠ `city_stats` DEĞİL (yama 276 · O1). O görünüm anon'a kapalı;
+   *   hata `safe()` içinde yutuluyor, şerit oturumsuz her okurda boş
+   *   kalıyor ve her sayfa çiziminde bir 401 düşüyordu (475 sayfalık
+   *   taramada 487 başarısız istek). `public_sehir_seridi` anon'a açık,
+   *   yalnız yayındaki haberi sayıyor ve il başına dizinden okuyor.
+   */
+  const { data } = await sb
+    .from("public_sehir_seridi")
+    .select("id, slug, name, plate_code, region, is_domestic, yayinda, konum_yol")
+    /*
+     * ⚠ YALNIZCA 81 İL.
+     * Yurt dışı şehirler listeyi uzatıyor ve okur kendi ilini
+     * bulmak için fazladan kaydırıyordu.
+     */
+    .eq("is_domestic", true)
+    .order("yayinda", { ascending: false })
+    .limit(limit);
+  return ((data as (CityRow & { yayinda: number })[]) ?? []).filter((c) => c.slug);
+    }, []);
+  });
+
+export const getPage = cache(async (slug: string) => {
+    return safe(async () => {
+  const sb = createPublicClient();
+  const { data } = await sb
+    .from("pages")
+    .select("*")
+    .eq("slug", slug)
+    .eq("is_active", true)
+    .maybeSingle();
+  return data as {
+    slug: string;
+    title: Record<string, string>;
+    body: Record<string, string>;
+    seo_description: Record<string, string>;
+  } | null;
+    }, null);
+  });
+
+export const getComments = cache(async (articleId: string) => {
+    return safe(async () => {
+  /*
+   * ⚠ OTURUMLU İSTEMCİ ŞART.
+   *
+   * `createPublicClient()` çerez okumuyor; `auth.uid()`
+   * veritabanında null kalıyor. `public_comments` görünümü
+   * "kendi bekleyen yorumum" kuralını `auth.uid()` ile
+   * uyguluyor — oturum gitmeyince okur kendi bekleyen
+   * yorumunu göremiyordu.
+   */
+  const sb = await createAuthedClient();
+  const { data } = await sb
+    .from("public_comments")
+    .select("*")
+    .eq("article_id", articleId)
+    .order("created_at", { ascending: true })
+    .limit(200);
+  return data ?? [];
+    }, []);
+  });
+
+
+/**
+ * 30r — ŞEHİR SAYFASI KONUM SAYFASINA TAŞINDI (tek yapı).
+ * Eski şehir adresinin (/bursa, /sehir) gideceği konum: `{ konum_yol }`; şehir yoksa null (404).
+ * Konumu olmayan eski satır ("Diğer") → `{ konum_yol: null }` → konum dizinine.
+ */
+export const getCityKonumYolu = cache(async (slug: string): Promise<{ konum_yol: string | null } | null> => {
+  if (!configured() || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) return null;
+  return safe(async () => {
+    const sb = createPublicClient();
+    const { data } = await sb
+      .from("public_sehir_seridi")
+      .select("slug, konum_yol")
+      .eq("slug", slug)
+      .maybeSingle();
+    const satir = data as { slug: string; konum_yol: string | null } | null;
+    return satir ? { konum_yol: satir.konum_yol ?? null } : null;
+  }, null);
+});
+
+
+/**
+ * Ana sayfa "Sana Özel" akışı.
+ * Kartlarda AI özeti gösterildiği için liste AI ile zenginleştirilir.
+ */
+export const getFeed = cache(
+  async (limit = 12, locale: Locale = TEMEL_DIL, offset = 0) => {
+    const list = await getLatest(limit, locale, offset);
+    return attachAi(list);
+  },
+);
+
+
+/** Şehir seçici: 81 il + yurt dışı, plaka sırasıyla */
+export const getCityOptions = cache(async () => {
+  return safe(async () => {
+    const sb = createPublicClient();
+    const { data } = await sb
+      .from("cities")
+      .select("slug, name, plate_code, is_domestic")
+      .eq("is_active", true)
+      .order("plate_code", { nullsFirst: false });
+
+    return ((data as { slug: string; name: string; plate_code: number | null }[]) ?? [])
+      .map((c) => ({ slug: c.slug, name: c.name, plate: c.plate_code }));
+  }, []);
+});
+
+
+/**
+ * Kullanıcı bu haberi kaydetmiş mi?
+ *
+ * Oturum yoksa sorgu bile atılmaz. RLS zaten yalnızca kendi
+ * satırını gösteriyor; bu kontrol boşuna istek atmamak için.
+ */
+export async function isArticleSaved(articleId: string): Promise<boolean> {
+  if (!configured()) return false;
+  try {
+    const sb = await createAuthedClient();
+    const { data: auth } = await sb.auth.getUser();
+    if (!auth.user) return false;
+
+    const { data } = await sb
+      .from("saved_articles")
+      .select("article_id")
+      .eq("article_id", articleId)
+      .maybeSingle();
+    return Boolean(data);
+  } catch {
+    return false;
+  }
+}
+
+
+/** Editör formu: seçilebilir kategoriler (konu ekseni) */
+export const getCategoryOptions = cache(async () => {
+  return safe(async () => {
+    const sb = createPublicClient();
+    const { data } = await sb
+      .from("categories")
+      .select("slug, name, kind")
+      .eq("is_active", true)
+      .eq("kind", "topic")
+      .order("sort_order");
+    return ((data as { slug: string; name: string }[]) ?? [])
+      .map((c) => ({ slug: c.slug, name: c.name }));
+  }, []);
+});
+
+/* ══════════════════════════════════════════════════════════════
+   YAZAR VE YAYINCI
+   ══════════════════════════════════════════════════════════════ */
+
+export interface YazarProfil {
+  id: string; username: string; display_name: string;
+  first_name: string | null; last_name: string | null;
+  title: string | null; bio: string | null;
+  avatar_key: string | null; cover_key: string | null;
+  social_links: Record<string, string> | null;
+  bas_harf: string; haber_sayisi: number;
+}
+
+export interface YayinciProfil {
+  id: string; slug: string; name: string; short_name: string;
+  logo_key: string | null; logo_dark_key: string | null;
+  cover_key: string | null; website: string | null;
+  description: string | null;
+  social_links: Record<string, string> | null;
+  is_agency: boolean; haber_sayisi: number;
+}
+
+export const getYazar = cache(async (username: string) => {
+  return safe(async () => {
+    const sb = createPublicClient();
+    const { data } = await sb
+      .from("public_authors").select("*")
+      .eq("username", username).maybeSingle();
+    return (data as unknown as YazarProfil) ?? null;
+  }, null);
+});
+
+export const getYayinci = cache(async (slug: string) => {
+  return safe(async () => {
+    const sb = createPublicClient();
+    const { data } = await sb
+      .from("public_sources").select("*")
+      .eq("slug", slug).maybeSingle();
+    return (data as unknown as YayinciProfil) ?? null;
+  }, null);
+});
+
+export const getYazarHaberleri = cache(
+  async (authorId: string, limit = 24, locale: Locale = TEMEL_DIL, offset = 0) => {
+    return safe(async () => {
+      const sb = createPublicClient();
+      const { data } = await sb
+        .from("public_articles").select(LIST_COLS)
+        .eq("author_id", authorId)
+        .order("published_at", { ascending: false })
+        .range(offset, offset + limit - 1);
+      return localizeList(await attachCovers((data as unknown as ArticleRow[]) ?? []), locale);
+    }, []);
+  },
+);
+
+export const getYayinciHaberleri = cache(
+  async (sourceId: string, limit = 24, locale: Locale = TEMEL_DIL, offset = 0) => {
+    return safe(async () => {
+      const sb = createPublicClient();
+      const { data } = await sb
+        .from("public_articles").select(LIST_COLS)
+        .eq("source_id", sourceId)
+        .order("published_at", { ascending: false })
+        .range(offset, offset + limit - 1);
+      return localizeList(await attachCovers((data as unknown as ArticleRow[]) ?? []), locale);
+    }, []);
+  },
+);
+
+/**
+ * Haberlerin çocuk güvenliği durumu.
+ *
+ * ⚠ AYRI SORGU. `public_articles` görünümüne alan eklemek
+ * riskli — o görünüm 33 kolonuyla kırılgan (bkz. yama-41) ve
+ * bir kolon kaybı ana sayfayı komple boşaltıyor. Bunun yerine
+ * liste geldikten sonra tek çağrıda toplanıyor.
+ *
+ * Dönen harita: { articleId: true | false }. Haritada OLMAYAN
+ * haber henüz değerlendirilmemiş demek — çocuk modunda örtülür
+ * (izin listesi, `CocukModu.ortulmeli`).
+ */
+export const getCocukGuvenlik = cache(async (ids: string[]) => {
+  if (ids.length === 0) return {};
+  return safe(async () => {
+    const sb = createPublicClient();
+    const { data } = await sb.rpc("cocuk_guvenlik", { p_ids: ids });
+    const harita: Record<string, boolean> = {};
+    for (const r of (data ?? []) as { article_id: string; guvenli: boolean | null }[]) {
+      if (r.guvenli !== null) harita[r.article_id] = r.guvenli;
+    }
+    return harita;
+  }, {} as Record<string, boolean>);
+});
+
+/**
+ * Kategori adlarının çevirileri.
+ *
+ * ⚠ AYRI ÇAĞRI, GÖRÜNÜME EKLENMEDİ.
+ * `public_articles` tanımına alan eklemek denendi ve görünümü
+ * bozdu (içindeki alt sorgular yüzünden). O görünüm 40
+ * kolonuyla kırılgan; bir kolon kaybı ana sayfayı komple
+ * boşaltıyor.
+ *
+ * Kategori sayısı ~20, veri birkaç KB. `cache()` sayesinde
+ * istek başına bir kez çekiliyor.
+ */
+export const getKategoriAdlari = cache(async () => {
+  return safe(async () => {
+    const sb = createPublicClient();
+    const { data } = await sb.rpc("kategori_adlari");
+    return (data ?? {}) as Record<string, Record<string, string>>;
+  }, {} as Record<string, Record<string, string>>);
+});
+
+/**
+ * Kategori adını istenen dilde ver.
+ *
+ * Çeviri yoksa Türkçe ada düşüyor — boş bırakmaktansa
+ * anlaşılmayan bir dilde göstermek daha iyi.
+ */
+export function kategoriAdi(
+  adlar: Record<string, Record<string, string>>,
+  slug: string | null | undefined,
+  locale: Locale,
+  varsayilan: string | null | undefined,
+): string {
+  if (!slug) return varsayilan ?? "";
+  const k = adlar[slug];
+  return k?.[locale] || k?.tr || varsayilan || slug;
+}
+
+// ============================================================
+//  KONU DOSYALARI
+// ============================================================
+/*
+ * ┌─ İKİ ADIM, TEK SEBEP: ÇEVİRİ ⚠️ ───────────────────────────┐
+ * │ `konu_sayfa` künyeyi, kişileri, medyayı ve haber listesini │
+ * │ tek çağrıda veriyor — dört gidiş-dönüşten iyi. Ama haber   │
+ * │ başlıklarını TÜRKÇE veriyor (`articles.title`).            │
+ * │                                                              │
+ * │ Site dört dilde ve başlıklar `article_translations`'tan     │
+ * │ geliyor. RPC'nin başlıklarını basmak İngilizce sayfada     │
+ * │ Türkçe başlık demekti — ölçüldü, kategori sayfasındakiyle  │
+ * │ aynı listede iki dil yan yana görünüyordu.                  │
+ * │                                                              │
+ * │ Bu yüzden RPC'den YALNIZCA sıra ve kimlikler alınıyor,     │
+ * │ satırlar `public_articles`tan çekilip `localizeList` ve    │
+ * │ `attachCovers` geçiyor — kategori ve şehir sayfalarıyla    │
+ * │ birebir aynı kart verisi.                                    │
+ * │                                                              │
+ * │ ⚠ RPC'NİN SIRASINI BOZMAYIN: sabitlenenler üstte, kalanı  │
+ * │   tarihe göre. `.in()` sorgusu kendi sırasını döndürüyor;  │
+ * │   aşağıda kimlik sırasına göre yeniden diziliyor.           │
+ * └──────────────────────────────────────────────────────────────┘
+ */
+
+export interface KonuKisiOkur {
+  slug: string;
+  ad: string;
+  unvan: string | null;
+  ozet: string | null;
+  foto_key: string | null;
+  dogum: string | null;
+  vefat: string | null;
+  /** 'ana' | 'ilgili' */
+  rol: string;
+}
+
+export interface KonuMedyaOkur {
+  storage_key: string;
+  mime_type: string;
+  width: number | null;
+  height: number | null;
+  baslik: string | null;
+  aciklama: string | null;
+}
+
+export interface KonuKunye {
+  id: string;
+  slug: string;
+  ad: string;
+  aciklama: string | null;
+  tur: string;
+  kapak_key: string | null;
+  seo_title: string | null;
+  seo_description: string | null;
+  guncellendi: string;
+  kisiler: KonuKisiOkur[];
+  medya: KonuMedyaOkur[];
+}
+
+export interface KonuSayfaVeri {
+  konu: KonuKunye;
+  /** Yalnızca sıra ve kimlik için; kartlar `getKonuHaberleri`den */
+  haberler: { id: string }[];
+  toplam: number;
+  limit: number;
+  offset: number;
+}
+
+export const getKonu = cache(
+  async (slug: string, limit = 20, offset = 0): Promise<KonuSayfaVeri | null> => {
+    return safe(async () => {
+      const sb = createPublicClient();
+      const { data } = await sb.rpc("konu_sayfa", {
+        p_slug: slug, p_limit: limit, p_offset: offset,
+      });
+      const o = data as KonuSayfaVeri | null;
+      /*
+       * ⚠ BOŞ NESNE "YOK" DEMEK.
+       *   RPC taslak, arşiv ve silinmiş konu için `{}` döndürüyor;
+       *   `konu.id` denetimi üçünü birden yakalıyor.
+       */
+      return o?.konu?.id ? o : null;
+    }, null);
+  },
+);
+
+/** Konuya bağlı haberlerin kart verisi — RPC'den gelen sırayla */
+export const getKonuHaberleri = cache(
+  async (ids: string[], locale: Locale = TEMEL_DIL): Promise<Article[]> => {
+    if (ids.length === 0) return [];
+    return safe(async () => {
+      const sb = createPublicClient();
+      const { data } = await sb
+        .from("public_articles").select(LIST_COLS)
+        .in("id", ids);
+      const liste = await localizeList(
+        await attachCovers((data as unknown as ArticleRow[]) ?? []), locale);
+      const sira = new Map(ids.map((id, i) => [id, i]));
+      return [...liste].sort(
+        (a, b) => (sira.get(a.id) ?? 999) - (sira.get(b.id) ?? 999));
+    }, []);
+  },
+);
+
+/**
+ * Haberin altındaki konu çipleri.
+ *
+ * ⚠ YALNIZCA YAYINDAKİ KONULAR. Taslak bir dosyanın adı haberin
+ * altında belirirse, tıklayan okur boş sayfayla karşılaşır
+ * (bkz. kurulum.sql → `haber_konulari`).
+ */
+export interface HaberKonusu {
+  slug: string;
+  ad: string;
+  tur: string;
+  haber_adet: number;
+}
+
+export const getHaberKonulari = cache(
+  async (articleId: string): Promise<HaberKonusu[]> => {
+    return safe(async () => {
+      const sb = createPublicClient();
+      const { data } = await sb.rpc("haber_konulari", { p_article: articleId });
+      return (data as HaberKonusu[]) ?? [];
+    }, []);
+  },
+);
+
+/* 32 (M-02): yayındaki haberin görünür düzeltme notu — yoksa null (eski veritabanında da null) */
+export interface HaberDuzeltme { not: string; zaman: string | null }
+export const getHaberDuzeltme = cache(async (articleId: string): Promise<HaberDuzeltme | null> => {
+  return safe(async () => {
+    const { data } = await createPublicClient().rpc("haber_duzeltme", { p_id: articleId });
+    const d = data as { not?: unknown; zaman?: unknown } | null;
+    if (!d || typeof d.not !== "string" || !d.not.trim()) return null;
+    return { not: d.not.trim(), zaman: typeof d.zaman === "string" ? d.zaman : null };
+  }, null);
+});
+
+/* ══════════════════════════════════════════════════════════════
+   KONUMLAR (yama 317)
+
+   Haberin konumları çoka çok (Finike, Almanya…) ve atalarıyla
+   birlikte `public_articles.konum_idleri` dizisinde (GIN): "Antalya"
+   sayfası Finike haberini de TEK sorguyla bulur — kategori sayfası
+   gibi (category_slugs). Konum verisi başvuru verisi: okura açık.
+   ══════════════════════════════════════════════════════════════ */
+export interface KonumAtasi { id: string; ad: string; tur: string; yol: string }
+export interface KonumOzeti {
+  id: string; ad: string; tur: string; yol: string; ulke: string; plaka: number | null; bayrak: boolean;
+  atalar: KonumAtasi[]; birincil?: boolean;
+}
+export interface KonumSayfasi extends KonumOzeti {
+  alt_sayisi: number; bolge: string | null; alan_kodu: string | null; resmi_kod: string | null;
+  /** il merkezinin koordinatı (hava durumu); ilçede yok */
+  enlem: number | null; boylam: number | null;
+  /** 30r: bu konumun il/ülke satırı — şehir takibi (okurun şehri, bülten aynı satır) */
+  sehir_id: string | null;
+  ulke_bilgisi: {
+    kod: string; kod3: string; ad: string; ad_en: string; resmi_ad: string | null; baskent: string | null; kita: string | null;
+    kita_kod: string | null; telefon: string[]; para: { kod: string; ad: string; sembol: string | null } | null;
+    diller: { kod: string; ad: string }[];
+  };
+}
+export interface KonumDugumu { id: string; ad: string; tur: string; yol: string; ulke: string; plaka: number | null; bayrak: boolean; alt: boolean; kita?: string | null }
+
+const YOL = /^[a-z0-9]+(-[a-z0-9]+)*(\/[a-z0-9]+(-[a-z0-9]+)*){0,5}$/;
+
+export const getKonum = cache(async (yol: string): Promise<KonumSayfasi | null> => {
+  if (!YOL.test(yol) || !configured()) return null;
+  return safe(async () => {
+    const sb = createPublicClient();
+    const { data } = await sb.rpc("konum_getir", { p_yol: yol });
+    return (data as KonumSayfasi | null) ?? null;
+  }, null);
+});
+
+export const getKonumCocuklari = cache(async (ustId: string | null): Promise<KonumDugumu[]> => {
+  if (!configured()) return [];
+  return safe(async () => {
+    const sb = createPublicClient();
+    const { data } = await sb.rpc("konum_cocuklari", { p_ust: ustId });
+    return ((data as (KonumDugumu & { etkin?: boolean })[]) ?? []).filter((k) => k.etkin !== false);
+  }, []);
+});
+
+export const getHaberKonumlari = cache(async (articleId: string): Promise<KonumOzeti[]> => {
+  return safe(async () => {
+    const sb = createPublicClient();
+    const { data } = await sb.rpc("haber_konumlari_getir", { p_haber: articleId });
+    return (data as KonumOzeti[]) ?? [];
+  }, []);
+});
+
+export const getByKonum = cache(
+  async (konumId: string, limit = 12, locale: Locale = TEMEL_DIL, offset = 0) => {
+    return safe(async () => {
+      const sb = createPublicClient();
+      const { data } = await sb
+        .from("public_articles")
+        .select(LIST_COLS)
+        .contains("konum_idleri", [konumId])
+        .order("published_at", { ascending: false })
+        .range(offset, offset + limit - 1);
+      return localizeList(await attachCovers((data as unknown as ArticleRow[]) ?? []), locale);
+    }, []);
+  },
+);
+
+/* ══════════════════════════════════════════════════════════════
+   BİLDİRİM DAVETİNİN TELEFONU — gerçek haber (yama 276 · bölüm 35)
+
+   Haber sayfasında o haberin ŞEHRİNİN son 3 haberi; başka her yerde
+   son dakika etiketli son 3 haber. İkisi de boşsa en yeni 3 haber.
+   ⚠ Kapak şartı YOK: bildirim kartı görsel göstermiyor; kapaksız
+     haber de bildirim olarak gidiyor.
+   ⚠ Başlık okurun dilinde (Aşama 1: `basliklar`), yoksa Türkçe.
+   ══════════════════════════════════════════════════════════════ */
+export type BildirimOnizlemeOgesi = { id: string; baslik: string; zaman: string };
+
+export const getBildirimOnizleme = cache(
+  async (sehir: string | null, locale: Locale = TEMEL_DIL): Promise<BildirimOnizlemeOgesi[]> => {
+    return safe(async () => {
+      const sb = createPublicClient();
+      const sutunlar = "id, title, basliklar, published_at";
+      const cevir = (rows: { id: string; title: string; basliklar: Record<string, string> | null; published_at: string | null }[]) =>
+        rows.map((r) => ({
+          id: r.id,
+          baslik: (locale !== TEMEL_DIL && r.basliklar?.[locale]) || r.title,
+          zaman: r.published_at ?? "",
+        }));
+      if (sehir) {
+        const { data } = await sb.from("public_articles").select(sutunlar)
+          .eq("city_slug", sehir).order("published_at", { ascending: false }).limit(3);
+        if (data && data.length) return cevir(data as never);
+      }
+      const { data: sd } = await sb.from("public_articles").select(sutunlar)
+        .eq("son_dakika", true).order("published_at", { ascending: false }).limit(3);
+      if (sd && sd.length) return cevir(sd as never);
+      const { data: son } = await sb.from("public_articles").select(sutunlar)
+        .order("published_at", { ascending: false }).limit(3);
+      return cevir((son ?? []) as never);
+    }, []);
+  },
+);
