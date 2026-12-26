@@ -1,0 +1,18 @@
+# 32 (denetim raporu S-06): depoya sır (anahtar, parola, jeton) girmesin — her gönderimde gitleaks.
+name: gizli-tarama
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  gitleaks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: gitleaks
+        run: |
+          docker run --rm -v "$PWD:/repo" -w /repo zricethezav/gitleaks:v8.24.2 \
+            detect --source /repo --config /repo/.gitleaks.toml --redact --verbose --exit-code 1
