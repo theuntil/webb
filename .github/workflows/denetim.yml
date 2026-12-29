@@ -1,0 +1,40 @@
+# yama 312 (denetim O-03): her gönderimde derleme ve sınavlar (sır gerekmez).
+# 32 (denetim raporu S-02, S-06): bağımlılık açığı (üretim, yüksek+), lint, imaj taraması (Trivy) ve SBOM.
+name: denetim
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: npm, cache-dependency-path: package-lock.json }
+      - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npx tsc --noEmit -p .
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+  imaj:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [site]
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t kuzeybati-web:denetim .
+      - uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: kuzeybati-web:denetim
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+      - uses: anchore/sbom-action@v0
+        with:
+          image: kuzeybati-web:denetim
+          format: spdx-json
+          artifact-name: kuzeybati-web.sbom.spdx.json

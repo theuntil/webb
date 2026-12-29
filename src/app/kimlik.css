@@ -1,0 +1,301 @@
+/* =============================================================
+   KUZEYBATI HABER — TASARIM KİMLİĞİ (37)
+
+   Yönetim panelinin Wise düzeni sitede: sade nötr yüzeyler,
+   kenarlıksız kartlar, büyük yarıçap, geniş iç boşluk, hap
+   düğmeler, 52 px alanlar, yumuşak ve hızlı geçişler.
+
+   Vurgu rengi öntanımlı olarak SİYAH (açık tema) / BEYAZ (koyu
+   tema). Panelden seçilen vurgu rengi (Ayarlar › Marka) --ac ve
+   türevlerini ezer (MarkaStili).
+
+   Yazı tipi: Inter (OFL, sitenin kendi sunucusundan — dış yazı
+   tipi isteği yok). Panelden yazı tipi seçilirse o geçerli.
+   ============================================================= */
+
+@font-face { font-family: "Inter"; font-style: normal; font-display: swap; font-weight: 100 900;
+  src: url(/fonts/inter/inter-latin-wght-normal.woff2) format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Inter"; font-style: normal; font-display: swap; font-weight: 100 900;
+  src: url(/fonts/inter/inter-latin-ext-wght-normal.woff2) format("woff2-variations");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Inter"; font-style: normal; font-display: swap; font-weight: 100 900;
+  src: url(/fonts/inter/inter-cyrillic-wght-normal.woff2) format("woff2-variations");
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: "Inter"; font-style: normal; font-display: swap; font-weight: 100 900;
+  src: url(/fonts/inter/inter-cyrillic-ext-wght-normal.woff2) format("woff2-variations");
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F; }
+@font-face { font-family: "Inter"; font-style: normal; font-display: swap; font-weight: 100 900;
+  src: url(/fonts/inter/inter-greek-wght-normal.woff2) format("woff2-variations");
+  unicode-range: U+0370-0377, U+037A-037F, U+0384-038A, U+038C, U+038E-03A1, U+03A3-03FF; }
+
+
+/*
+ * ┌─ YAZI TİPİ GELİRKEN SATIRLAR KAYIYORDU (50) ⚠️ ─────────────────┐
+ * │ Inter `swap` ile geliyor: inene kadar metin sistem yazı tipiyle │
+ * │ çiziliyor, Inter inince harf genişlikleri değişiyor, başlıklar  │
+ * │ başka yerden kırılıyor ve sayfa kayıyordu (ölçüldü: manşet       │
+ * │ yazısı ~800 ms'de 64 piksel).                                      │
+ * │                                                                    │
+ * │ Aradaki yedek artık Inter ÖLÇÜLERİNE AYARLI bir sistem yazı tipi │
+ * │ (Arial/Helvetica/Liberation; Android'de Roboto): genişlik, üst   │
+ * │ ve alt boşluk Inter'le aynı. Inter inince yalnız harf biçimi      │
+ * │ değişiyor, satırlar yerinden oynamıyor. Değerler tarayıcıda       │
+ * │ ölçüldü (400 ve 700 ağırlıkta genişlik farkı < %0,1). Yalnız     │
+ * │ Inter'in kapsadığı aralıklarda; Arapça gibi diğer yazılar         │
+ * │ eskisi gibi sistemin kendi yazı tipiyle.                           │
+ * └────────────────────────────────────────────────────────────────────┘
+ */
+@font-face { font-family: "Inter Yedek"; font-style: normal; font-weight: 100 549;
+  src: local("Arial"), local("ArialMT"), local("Helvetica"), local("Liberation Sans"), local("LiberationSans"), local("Arimo");
+  ascent-override: 92.30%; descent-override: 22.98%; line-gap-override: 0%; size-adjust: 104.96%;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD, U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF, U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116, U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F, U+0370-0377, U+037A-037F, U+0384-038A, U+038C, U+038E-03A1, U+03A3-03FF; }
+@font-face { font-family: "Inter Yedek"; font-style: normal; font-weight: 550 900;
+  src: local("Arial Bold"), local("Arial-BoldMT"), local("Helvetica Bold"), local("Helvetica-Bold"), local("Liberation Sans Bold"), local("LiberationSans-Bold"), local("Arimo Bold");
+  ascent-override: 95.22%; descent-override: 23.71%; line-gap-override: 0%; size-adjust: 101.74%;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD, U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF, U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116, U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F, U+0370-0377, U+037A-037F, U+0384-038A, U+038C, U+038E-03A1, U+03A3-03FF; }
+@font-face { font-family: "Inter Yedek R"; font-style: normal; font-weight: 100 549;
+  src: local("Roboto"), local("Roboto-Regular"), local("Roboto Regular");
+  ascent-override: 90.59%; descent-override: 22.56%; line-gap-override: 0%; size-adjust: 106.94%;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD, U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF, U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116, U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F, U+0370-0377, U+037A-037F, U+0384-038A, U+038C, U+038E-03A1, U+03A3-03FF; }
+@font-face { font-family: "Inter Yedek R"; font-style: normal; font-weight: 550 900;
+  src: local("Roboto Bold"), local("Roboto-Bold");
+  ascent-override: 89.43%; descent-override: 22.27%; line-gap-override: 0%; size-adjust: 108.33%;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD, U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF, U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116, U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F, U+0370-0377, U+037A-037F, U+0384-038A, U+038C, U+038E-03A1, U+03A3-03FF; }
+
+:root,
+[data-theme="light"] {
+  --bg: #f2f3f0;          /* sayfa zemini (nötr) */
+  --s1: #ffffff;          /* kart ve modül */
+  --s2: #f0f1ed;          /* ikincil yüzey (hap, alan zemini) */
+  --s3: #e6e8e2;          /* üçüncül (seçili hap, iskelet) */
+  --bd: rgba(14, 15, 12, .10);      /* ayırıcı çizgi */
+  --bd-ince: rgba(14, 15, 12, .06);
+  --bd-vurgu: rgba(14, 15, 12, .24);
+  --bd-alan: #c9ccc5;     /* giriş alanı kenarı (Wise) */
+  --bd-kart: transparent; /* kart ve widget: kenarlık yok */
+  --tx: #0e0f0c;
+  --tx2: #454745;
+  --tx3: #5d605b;
+  --mu: #6a6c6a;
+  --ac: #0e0f0c;          /* vurgu: siyah */
+  --ac-fg: #ffffff;
+  --ac-koyu: #000000;
+  --ac-zemin: #e9ebe6;
+  --ac2: #1f7a3a;         /* yükseliş / olumlu */
+  --dn: #cb272f;          /* düşüş / uyarı */
+  --ac-yazi: var(--tx);   /* 41: bağlantı ve vurgulu yazı (panel › Marka › Bağlantı rengi) */
+  --son-dakika: var(--dn);/* 41: "Son dakika" yazısı (panel › Marka › Son dakika rengi) */
+  --son-dakika-dolgu: var(--dn); --son-dakika-fg: #fff;  /* rozet zemini ve üstündeki yazı */
+  --link: #0e0f0c;
+  --odak: #0e0f0c;
+  --ara-cizgi: #c9ccc5; --ara-cizgi-us: #0e0f0c;
+  --kat-ekonomi: #4b6b12; --kat-haber: #1f4fd1; --kat-yasam: #9c439c; --kat-spor: #c62626;
+  --golge-1: 0 1px 2px rgb(14 15 12 / .06);
+  --golge-3: 0 2px 6px rgb(14 15 12 / .06), 0 12px 32px -8px rgb(14 15 12 / .14);
+  --golge-ust: 0 1px 0 rgb(14 15 12 / .08);
+  --btn: var(--ac); --btn-fg: var(--ac-fg);
+  --radius: 20px; --radius-lg: 24px; --r-sm: 12px; --r-md: 16px;
+  /* 51: yan kutuların (widget) ORTAK ölçüsü — iç boşluk ve köşe her kutuda aynı (dar ekranda daha sıkı) */
+  --kutu-ic: 24px; --kutu-r: var(--radius-lg);
+  --ai-fg: #163300; --ai-bg: #e2f6d5; --ai-bd: rgba(22, 51, 0, .14);
+  --gecis: cubic-bezier(.22, 1, .36, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --bg: #0b0c0a; --s1: #161815; --s2: #1f221e; --s3: #2a2d28;
+    --bd: rgba(242, 244, 239, .12); --bd-ince: rgba(242, 244, 239, .06); --bd-vurgu: rgba(242, 244, 239, .26); --bd-alan: #454a42;
+    --tx: #f2f4ef; --tx2: #c6c9c2; --tx3: #a9aca5; --mu: #9a9d96;
+    --ac: #ffffff; --ac-fg: #0b0c0a; --ac-koyu: #e9ebe6; --ac-zemin: #262924;
+    --ac2: #6fcf88; --dn: #ff8f8f; --link: #f2f4ef; --odak: #ffffff;
+    --ara-cizgi: #454a42; --ara-cizgi-us: #ffffff;
+    --kat-ekonomi: #a3c95a; --kat-haber: #7aa2ff; --kat-yasam: #d98bd9; --kat-spor: #ff8f8f;
+    --golge-ust: 0 1px 0 rgb(0 0 0 / .5);
+    --ai-fg: #9fe870; --ai-bg: #1d2a14; --ai-bd: rgba(159, 232, 112, .2);
+  }
+}
+[data-theme="dark"] {
+  --bg: #0b0c0a; --s1: #161815; --s2: #1f221e; --s3: #2a2d28;
+  --bd: rgba(242, 244, 239, .12); --bd-ince: rgba(242, 244, 239, .06); --bd-vurgu: rgba(242, 244, 239, .26); --bd-alan: #454a42;
+  --tx: #f2f4ef; --tx2: #c6c9c2; --tx3: #a9aca5; --mu: #9a9d96;
+  --ac: #ffffff; --ac-fg: #0b0c0a; --ac-koyu: #e9ebe6; --ac-zemin: #262924;
+  --ac2: #6fcf88; --dn: #ff8f8f; --link: #f2f4ef; --odak: #ffffff;
+  --ara-cizgi: #454a42; --ara-cizgi-us: #ffffff;
+  --kat-ekonomi: #a3c95a; --kat-haber: #7aa2ff; --kat-yasam: #d98bd9; --kat-spor: #ff8f8f;
+  --golge-ust: 0 1px 0 rgb(0 0 0 / .5);
+  --ai-fg: #9fe870; --ai-bg: #1d2a14; --ai-bd: rgba(159, 232, 112, .2);
+}
+
+html { font-family: var(--font-govde, Inter, "Inter Yedek", "Inter Yedek R", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif); }
+body { background: var(--bg); text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; }
+:where(h1, h2, h3) { letter-spacing: -.025em; }
+:focus-visible { outline: 2px solid var(--odak); outline-offset: 2px; border-radius: 10px; }
+/* 53: adım değişince odağın taşındığı başlıklar (ekran okuyucu yeni adımı okusun) etkileşimli değil: halka yok
+   (kayıt bitişinde "Hesabın hazır" çerçeveli görünüyordu) */
+:where(h1, h2, h3)[tabindex="-1"]:focus-visible { outline: none; }
+::selection { background: rgb(159 232 112 / .45); color: var(--tx); }
+:where(a, button, [role="button"], summary) { transition: color .15s ease, background-color .15s ease, border-color .15s ease, opacity .15s ease, transform .12s ease; }
+:where(button, [role="button"]):active:not(:disabled) { transform: scale(.98); }
+
+/* ── Sayfa geçişi YOK (57) ──
+   54'teki yumuşak geçiş (belgeler arası @view-transition ve uygulama içi React <ViewTransition>) kaldırıldı: eski sayfanın
+   görüntüsü yenisinin altında bir süre kalıyor, yeni sayfaya geçerken önceki sayfanın parçaları duruyormuş gibi
+   görünüyordu. Sayfa hazır olduğu anda doğrudan değişir. 53'teki saydamlık geçişi de yok (görseller gidip gelmez);
+   henüz inmemiş görsel kendi kısa solmasıyla gelir (gorsel-yumusak). */
+
+/* ── Temel öğeler ── */
+.card { border: 0; border-radius: var(--radius); background: var(--s1); }
+.field {
+  height: 52px; border-radius: 12px; background: var(--s1); border: 1px solid var(--bd-alan);
+  padding: 0 16px; font-size: 16px; transition: border-color .15s ease, box-shadow .15s ease;
+}
+.field:focus, .field:focus-visible { border-color: var(--tx); box-shadow: 0 0 0 1px var(--tx); outline: none; }
+textarea.field { height: auto; padding: 14px 16px; line-height: 1.5; }
+.btn-pill {
+  height: 44px; padding: 0 20px; border-radius: 999px; background: var(--btn); color: var(--btn-fg);
+  font-size: 14.5px; font-weight: 600;
+}
+.btn-pill:hover { color: var(--btn-fg); opacity: .9; }
+.btn { border-radius: 999px; padding: 12px 20px; font-weight: 600; background: var(--s3); }
+.btn:hover { background: var(--bd-vurgu); color: var(--tx); }
+.btn.btn-primary { background: var(--btn); color: var(--btn-fg); }
+.btn.btn-primary:hover { background: var(--btn); color: var(--btn-fg); opacity: .9; }
+.icon-btn { width: 36px; height: 36px; border-radius: 999px; background: var(--s2); }
+.icon-btn:hover { background: var(--s3); }
+.badge { border-radius: 8px; padding: 4px 9px; }
+.section-head { margin: 28px 0 14px; }
+.section-head h2 { font-weight: 800; letter-spacing: -.03em; }
+
+/* ── Üst başlık ── */
+.kb-ust { background: var(--bg); transition: background-color .15s ease, box-shadow .15s ease; }
+:root[data-header-dar="1"] .kb-ust { background: color-mix(in srgb, var(--s1) 94%, transparent); box-shadow: var(--golge-ust); backdrop-filter: saturate(1.4) blur(14px); -webkit-backdrop-filter: saturate(1.4) blur(14px); }
+
+/*
+ * gezinme: hap. 51: bulunulan sayfa YALNIZ KALIN yazıyla (dolu siyah hap yok).
+ * Kalın yazı daha geniş: `::after` görünmez kalın kopya genişliği baştan ayırır,
+ * sayfa değişince menü yana kaymıyor (`data-ad` = bağlantının adı).
+ */
+.nav-pill {
+  display: inline-flex !important; flex-direction: column; align-items: center; justify-content: center; height: 34px;
+  padding: 0 12px !important; border-radius: 999px !important; flex-shrink: 0;
+  background: transparent !important; font-size: 13.5px !important; font-weight: 600 !important; color: var(--tx2) !important;
+  white-space: nowrap; text-decoration: none;
+}
+.nav-pill::after {
+  content: attr(data-ad); font-weight: 800; height: 0; overflow: hidden; visibility: hidden;
+  user-select: none; pointer-events: none;
+}
+.nav-pill:hover { background: var(--s3) !important; color: var(--tx) !important; }
+.nav-pill[data-active="true"], .nav-pill[aria-current="page"] { background: transparent !important; color: var(--tx) !important; font-weight: 800 !important; }
+.nav-pill[data-active="true"]:hover, .nav-pill[aria-current="page"]:hover { background: var(--s3) !important; }
+/* 42: üst bardaki kategori şeridi taşınca kenarda kesik değil, solarak bitiyor */
+.kb-nav-serit[data-tasma="sag"] { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
+.kb-nav-serit[data-tasma="sol"] { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent); }
+.kb-nav-serit[data-tasma="iki"] { -webkit-mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent); }
+[dir="rtl"] .kb-nav-serit[data-tasma="sag"] { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent); }
+[dir="rtl"] .kb-nav-serit[data-tasma="sol"] { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
+
+/* giriş ve ikincil hap düğmeler */
+.kb-hap {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 16px; border-radius: 999px;
+  background: var(--btn); color: var(--btn-fg); border: 0; font-size: 13.5px; font-weight: 600; white-space: nowrap;
+}
+.kb-hap:hover { color: var(--btn-fg); opacity: .9; }
+.kb-ust [data-metin-logo] { color: var(--tx) !important; letter-spacing: -.03em; }
+
+/* ── Modüller (widget): kenarlıksız, büyük yarıçap, geniş iç boşluk (51: ortak ölçü --kutu-ic / --kutu-r) ── */
+.kb-modul { background: var(--s1); border-radius: var(--kutu-r); padding: var(--kutu-ic); }
+@media (max-width: 767px) { :root { --kutu-ic: 18px; } }
+.kb-modul-baslik {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 14px;
+  font-size: 18px; line-height: 1.2; font-weight: 800; letter-spacing: -.02em; color: var(--tx);
+}
+.kb-modul-baslik a { font-size: 14px; font-weight: 600; color: var(--tx2); }
+.kb-modul-baslik a:hover { color: var(--tx); text-decoration: underline; text-underline-offset: 3px; }
+
+/* ── Gündem (sıralı liste) ── */
+.kb-gundem { list-style: none; margin: 0; padding: 0; }
+.kb-gundem li { position: relative; display: flex; align-items: center; gap: 12px; padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px solid var(--bd-ince); }
+.kb-gundem li:last-child { margin-bottom: 0; padding-bottom: 0; border-bottom: 0; }
+.kb-gundem .kb-g-gorsel { position: relative; flex: none; width: 56px; height: 56px; border-radius: 12px; overflow: hidden; background: var(--s3); }
+.kb-gundem a { color: var(--tx); font-size: 14px; line-height: 1.3; font-weight: 600; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.kb-gundem a:hover { text-decoration: underline; text-underline-offset: 3px; color: var(--tx); }
+.kb-gundem .kb-g-alt { display: block; margin-top: 4px; font-size: 12.5px; color: var(--mu); }
+
+/* ── Akış ("Senin için"): görsel solda, metin sağda ── */
+.kb-akis { display: flex; flex-direction: column; gap: 20px; }
+.kb-akis-kart { position: relative; display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 14px; align-items: start; }
+@media (min-width: 640px) { .kb-akis-kart { grid-template-columns: 3fr 5fr; gap: 18px; } }
+@media (min-width: 1024px) { .kb-akis-kart { grid-template-columns: 240px minmax(0, 1fr); } }
+.kb-akis-kart .kb-a-gorsel { position: relative; aspect-ratio: 1 / 1; border-radius: 16px; overflow: hidden; background: var(--s3); }
+@media (min-width: 640px) { .kb-akis-kart .kb-a-gorsel { aspect-ratio: 16 / 10; } }
+.kb-akis-kart .kb-a-gorsel img { transition: transform .5s var(--gecis); }
+.kb-akis-kart:hover .kb-a-gorsel img { transform: scale(1.03); }
+.kb-a-kat { display: block; margin-bottom: 4px; font-size: 13px; line-height: 16px; font-weight: 700; color: var(--kat-haber); }
+.kb-a-baslik { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; color: var(--tx); font-size: 17px; line-height: 1.25; font-weight: 700; letter-spacing: -.015em; }
+@media (min-width: 768px) { .kb-a-baslik { font-size: 19px; } }
+.kb-a-baslik::after { content: ""; position: absolute; inset: 0; }
+.kb-akis-kart:hover .kb-a-baslik { text-decoration: underline; text-underline-offset: 3px; }
+.kb-a-kaynak { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 8px; font-size: 13px; color: var(--tx3); }
+.kb-a-kaynak .kb-a-ayrac { opacity: .5; }
+.kb-a-ozet { margin-top: 8px; font-size: 14.5px; line-height: 1.45; color: var(--tx2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+@media (max-width: 639px) { .kb-a-ozet { display: none; } }
+
+/* ── Manşet ── */
+.kb-manset-iz { aspect-ratio: 3 / 2; }
+@media (min-width: 768px) { .kb-manset-iz { aspect-ratio: 16 / 9; } }
+:root { --heroTitle: 28px; }
+@media (max-width: 860px) { :root { --heroTitle: 24px; } }
+@media (max-width: 639px) { :root { --heroTitle: 20px; } }
+
+/* sayfa genişliği */
+@media (min-width: 861px) and (max-width: 1279px) { :root { --max: 100%; } }
+@media (min-width: 1280px) { :root { --max: 1200px; } }
+/* 55: alt bilgi masaüstünde içerikten bir tık geniş — geniş ekranda iki yandaki boşluk daralır
+   (yan reklam şeritleri içerik kabının içinde bitiyor; alt bilgiye taşmaz) */
+:root { --max-alt: var(--max); }
+@media (min-width: 1280px) { :root { --max-alt: min(1520px, 88vw); } }
+
+/* ── Yükleme iskeleti ── */
+@keyframes kbParla { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+.kb-iskelet { position: relative; overflow: hidden; background: var(--s3); border-radius: 12px; }
+.kb-iskelet::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgb(255 255 255 / .5), transparent); animation: kbParla 1.6s linear infinite; }
+[data-theme="dark"] .kb-iskelet::after { background: linear-gradient(90deg, transparent, rgb(255 255 255 / .06), transparent); }
+/* Skeleton bileşeni (components/ui/Skeleton): parlama her yerde */
+.kb-skel { position: relative; overflow: hidden; }
+.kb-skel::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgb(255 255 255 / .5), transparent); animation: kbParla 1.6s linear infinite; }
+[data-theme="dark"] .kb-skel::after { background: linear-gradient(90deg, transparent, rgb(255 255 255 / .06), transparent); }
+
+/* ── Haber sayfası: gövde kenarlıksız modül ── */
+.kb-haber-govde { background: var(--s1); border-radius: var(--radius-lg); padding: 24px 28px 32px; }
+/* 44: telefonda haber gövdesi sayfa zemininde (#F2F3F0) — beyaz levha yok; kartlar (yorum, benzer haberler) zeminden ayrışıyor */
+@media (max-width: 767px) { .kb-haber-govde { border-radius: 0; margin-inline: calc(-1 * var(--gut)); padding: 18px var(--gut) 28px; background: var(--bg); } }
+.kb-haber-govde h1 { font-weight: 800 !important; letter-spacing: -.03em !important; }
+
+/* ── Hesap paneli: kendi (iOS) paleti yerine sitenin Wise belirteçleri; tema geçişi belirteçlerden ── */
+html:root .kb-acc[class] {
+  --h-bg: var(--bg); --h-kart: var(--s1); --h-tx: var(--tx); --h-tx2: var(--tx2); --h-tx3: var(--mu);
+  --h-sep: var(--bd); --h-dolgu: var(--s2); --h-dolgu2: var(--s3); --h-girdi: var(--s2);
+  --h-kapaksiz: var(--s2); --h-kapaksiz2: var(--s3);
+  --h-vurgu: var(--ac); --h-vurguUz: var(--ac-fg); --h-kirmizi: var(--dn); --h-yesil: var(--ac2);
+  --h-golge: none;
+}
+.kb-acc-kart { border-radius: var(--radius-lg); box-shadow: none; }
+html:root .kb-acc[class]::before, html:root .kb-acc[class]::after { display: none; }
+.kb-acc-md::before { display: none; }
+.kb-acc-profil-rozet { background: var(--ac) !important; color: var(--ac-fg) !important; }
+.kb-acc-md[aria-current="true"], .kb-acc-md[aria-current="page"] { background: var(--s3); font-weight: 700; }
+
+/* ── Eski bileşen sınıfları: widget ve kartlarda kenarlık yok, alanlarda Wise kenarı ── */
+.kb-trend, .kb-yazar-kart, .kb-kg-kart, .kb-deprem-ozet, .kb-deprem-liste, .kb-deprem-detay, .kb-deprem-harita,
+.kb-uyg-kart[data-bicim="rozet"], .kb-medya, .kb-sg-hesap, .kb-sga-satir { border-color: transparent !important; }
+.kb-arama-kutu { border-color: var(--bd-alan) !important; }
+.kb-deprem-suzgec select { border-color: var(--bd-alan) !important; border-radius: 12px; }
+.kb-arama-kutu:focus-within, .kb-deprem-suzgec select:focus { border-color: var(--tx) !important; box-shadow: 0 0 0 1px var(--tx); }
+
+@media (prefers-reduced-motion: reduce) {
+  .kb-iskelet::after, .kb-skel::after { animation: none !important; }
+  .kb-akis-kart .kb-a-gorsel img, :where(a, button, [role="button"], summary) { transition: none !important; }
+  :where(button, [role="button"]):active:not(:disabled) { transform: none; }
+}
